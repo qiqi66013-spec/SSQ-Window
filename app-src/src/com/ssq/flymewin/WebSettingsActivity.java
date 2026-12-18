@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -78,7 +79,7 @@ public final class WebSettingsActivity extends Activity {
             new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    final Shell.Result r = Shell.exec(cmd, 30000);
+                    final Shell.Result r = runCommand(cmd);
                     String cb = callback == null ? "" : callback;
                     final String js = "window[" + JSONObject.quote(cb) + "] && window["
                             + JSONObject.quote(cb) + "](" + r.code + ","
@@ -97,6 +98,175 @@ public final class WebSettingsActivity extends Activity {
                 }
             }, "flymewin-webui").start();
         }
+    }
+
+    /** Runs the page command. Falls back to an app-side implementation if the module
+     *  script is temporarily missing (APK-only install, module update before reboot, etc.). */
+    private Shell.Result runCommand(String cmd) {
+        if (cmd == null || !cmd.contains("webui.sh")) {
+            return Shell.exec(cmd, 30000);
+        }
+        String moduleScript = "/data/adb/modules/flymewin/webui.sh";
+        String updateScript = "/data/adb/modules_update/flymewin/webui.sh";
+        Shell.Result check = Shell.exec("if [ -f " + moduleScript + " ]; then echo MODULE; "
+                + "elif [ -f " + updateScript + " ]; then echo UPDATE; else echo NONE; fi", 1500);
+        if (check.out.contains("MODULE")) {
+            return Shell.exec(cmd, 30000);
+        }
+        if (check.out.contains("UPDATE")) {
+            return Shell.exec(cmd.replace(moduleScript, updateScript), 30000);
+        }
+        return fallback(cmd);
+    }
+
+    private Shell.Result fallback(String cmd) {
+        try {
+            String tail = cmd.substring(cmd.indexOf("webui.sh") + "webui.sh".length()).trim();
+            String sub;
+            String arg = "";
+            int sp = tail.indexOf(' ');
+            if (sp >= 0) {
+                sub = tail.substring(0, sp).trim();
+                arg = tail.substring(sp + 1).trim();
+            } else {
+                sub = tail;
+            }
+            if (arg.startsWith("'") && arg.endsWith("'") && arg.length() >= 2) {
+                arg = arg.substring(1, arg.length() - 1);
+            }
+            String pkg = "com.ssq.flymewin";
+            if ("get-config".equals(sub)) {
+                Shell.Result r = Shell.exec("cat /data/adb/flymewin/config.json 2>/dev/null", 2000);
+                if (r.out.contains("{")) return ok(r.out);
+                return ok(Config.load(this).toJson().toString());
+            }
+            if ("status".equals(sub)) {
+                Shell.Result run = Shell.exec("dumpsys activity services " + pkg
+                        + " 2>/dev/null | grep -q OverlayService && echo 1 || echo 0", 2500);
+                Shell.Result apps = Shell.exec("test -s /data/adb/flymewin/apps.json && echo 1 || echo 0", 1500);
+                StringBuilder sb = new StringBuilder();
+                sb.append("installed=1\n");
+                sb.append("running=").append(run.out.contains("1") ? "1" : "0").append("\n");
+                sb.append("config=1\n");
+                sb.append("apps=").append(apps.out.contains("1") ? "1" : "0").append("\n");
+                return ok(sb.toString());
+            }
+            if ("apply".equals(sub)) {
+                if (arg.length() == 0) return err("missing_config");
+                String json;
+                try {
+                    byte[] data = Base64.decode(arg, Base64.DEFAULT);
+                    json = new String(data, "UTF-8");
+                } catch (Throwable t) {
+                    return err("decode_failed");
+                }
+                if (json == null || !json.contains("{") || !json.contains("}")) return err("bad_config");
+                Config.saveJson(this, json);
+                writeRootConfig(arg);
+                grantFallbackPerms();
+                boolean running = startFallback(arg);
+                return ok(running ? "ok" : "not_running");
+            }
+            if ("start".equals(sub)) {
+                String json = Config.load(this).toJson().toString();
+                String b64 = Base64.encodeToString(json.getBytes("UTF-8"), Base64.NO_WRAP);
+                writeRootConfig(b64);
+                grantFallbackPerms();
+                boolean running = startFallback(b64);
+                return ok(running ? "ok" : "not_running");
+            }
+            if ("stop".equals(sub)) {
+                try {
+                    stopService(new Intent(this, OverlayService.class));
+                } catch (Throwable ignored) {
+                }
+                return ok("stopped");
+            }
+            if ("install-app".equals(sub)) {
+                Shell.Result p = Shell.exec("pm path " + pkg, 2500);
+                if (!p.out.contains("package:")) return err("install_failed");
+                grantFallbackPerms();
+                return ok("ok");
+            }
+            if ("apps".equals(sub)) {
+                Shell.Result r = Shell.exec("cat /data/adb/flymewin/apps.json 2>/dev/null", 2500);
+                return ok(r.out.contains("[") ? r.out : "[]");
+            }
+            if ("icons".equals(sub)) {
+                Shell.Result r = Shell.exec("cat /data/adb/flymewin/icons.json 2>/dev/null", 2500);
+                return ok(r.out.contains("{") ? r.out : "{}");
+            }
+            if ("refresh-apps".equals(sub)) {
+                try {
+                    stopService(new Intent(this, OverlayService.class));
+                } catch (Throwable ignored) {
+                }
+                try {
+                    Thread.sleep(300);
+                } catch (InterruptedException ignored) {
+                }
+                String json = Config.load(this).toJson().toString();
+                String b64 = Base64.encodeToString(json.getBytes("UTF-8"), Base64.NO_WRAP);
+                grantFallbackPerms();
+                startFallback(b64);
+                try {
+                    Thread.sleep(1800);
+                } catch (InterruptedException ignored) {
+                }
+                Shell.Result r = Shell.exec("cat /data/adb/flymewin/apps.json 2>/dev/null", 2500);
+                return ok(r.out.contains("[") ? r.out : "[]");
+            }
+            if ("open-overlay-settings".equals(sub)) {
+                try {
+                    Intent i = new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:" + pkg));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                } catch (Throwable ignored) {
+                }
+                return ok("opened");
+            }
+            return err("unknown command");
+        } catch (Throwable t) {
+            return err(String.valueOf(t));
+        }
+    }
+
+    private void writeRootConfig(String b64) {
+        Shell.exec("mkdir -p /data/adb/flymewin; printf '%s' '" + b64
+                + "' | base64 -d > /data/adb/flymewin/config.json; chmod 600 /data/adb/flymewin/config.json",
+                3000);
+    }
+
+    private void grantFallbackPerms() {
+        Shell.exec("appops set com.ssq.flymewin SYSTEM_ALERT_WINDOW allow; "
+                + "appops set com.ssq.flymewin RUN_IN_BACKGROUND allow; "
+                + "appops set com.ssq.flymewin RUN_ANY_IN_BACKGROUND allow; "
+                + "appops set com.ssq.flymewin START_FOREGROUND allow; "
+                + "appops set com.ssq.flymewin GET_USAGE_STATS allow; "
+                + "pm grant com.ssq.flymewin android.permission.POST_NOTIFICATIONS 2>/dev/null; "
+                + "settings put global enable_freeform_support 1; "
+                + "settings put global force_resize_activity 1; "
+                + "settings put global force_resizable_activities 1; "
+                + "settings put secure force_resizable_activities 1", 4000);
+    }
+
+    private boolean startFallback(String b64) {
+        Shell.exec("am start --user 0 -n com.ssq.flymewin/.StartActivity --es config_b64 '" + b64 + "'", 4000);
+        try {
+            Thread.sleep(1400);
+        } catch (InterruptedException ignored) {
+        }
+        Shell.Result run = Shell.exec("dumpsys activity services com.ssq.flymewin 2>/dev/null | grep -q OverlayService && echo 1 || echo 0", 2500);
+        return run.out.contains("1");
+    }
+
+    private static Shell.Result ok(String out) {
+        return new Shell.Result(0, out, "");
+    }
+
+    private static Shell.Result err(String out) {
+        return new Shell.Result(1, "", out);
     }
 
     private boolean handleUrl(String url) {
