@@ -206,6 +206,7 @@
         <label class="switch" style="min-width:0"><input type="checkbox" id="autoStart"> 开机自启</label>
       </div>
       <label class="switch" style="margin-top:6px"><input type="checkbox" id="gameBlock"> 游戏中屏蔽热区（自动识别游戏）</label>
+      <label class="switch" style="margin-top:6px"><input type="checkbox" id="tripleTap"> 三击热区开关手势功能</label>
       <div class="sl"><label>震动强度</label><input type="range" id="hapticStrength" min="1" max="255" step="1"><b id="hapticStrengthV"></b></div>
       <div class="sl"><label>动画速度</label><input type="range" id="animScale" min="50" max="150" step="5"><b id="animScaleV"></b></div>
     </div>
@@ -231,7 +232,7 @@
   <div class="card" data-tab="letter">
     <h2>字母栏</h2>
     <div class="hint">字母条竖排 A-Z（含 #），按应用名称首字母（中文按拼音首字母）分组。字母条的高度、宽度、位置和字号都可以调整；滑到当前字母时会实时显示它包含的全部应用，侧滑进列表松手全屏打开，松在字母条上后点应用小窗打开。</div>
-    <div class="sl"><label>距侧边</label><input type="range" id="letterX" min="0" max="60" step="1"><b id="letterXV"></b></div>
+    <div class="sl"><label>距侧边(0=贴边)</label><input type="range" id="letterX" min="0" max="60" step="1"><b id="letterXV"></b></div>
     <div class="sl"><label>顶部位置</label><input type="range" id="letterY" min="0" max="80" step="1"><b id="letterYV"></b></div>
     <div class="sl"><label>字母条宽度</label><input type="range" id="letterW" min="30" max="120" step="1"><b id="letterWV"></b></div>
     <div class="sl"><label>字母条高度</label><input type="range" id="letterH" min="15" max="95" step="1"><b id="letterHV"></b></div>
@@ -279,7 +280,7 @@
     <div class="hint" style="margin-top:8px">首次使用请在 KernelSU 管理器里给「SSQ小窗」授予 root，否则无法把小窗坐标和形态应用到系统窗口。</div>
   </div>
 
-  <div class="footer">SSQ小窗 v1.9 · 作者 声声柒</div>
+  <div class="footer">SSQ小窗 v1.10 · 作者 声声柒</div>
 </div>
 
 <div id="appPicker" class="modal hidden" role="dialog" aria-modal="true" aria-label="选择要加入扇形的软件">
@@ -302,10 +303,10 @@
   var state = {
     triggerLeft:true, triggerRight:true, hotSize:64, hotW:64, hotH:64, hotStyle:'circle', hotHidden:false, hotX:4, hotY:0, hotColor:'#FFFFFF', hotImage:'',
     activation:24, hintAlpha:0.16,
-    diagAction:'fan', upAction:'letters', haptic:true, hapticStrength:128, gameBlock:false, animScale:1,
+    diagAction:'fan', upAction:'letters', haptic:true, hapticStrength:128, gameBlock:false, tripleTap:true, animScale:1,
     winW:62, winH:45, winMarginX:8, winMarginY:8,
     fanRadius:180,
-    letterX:6, letterY:12, letterW:44, letterH:70, letterSize:20, letterSpacing:2, letterWeight:500,
+    letterX:0, letterY:12, letterW:44, letterH:70, letterSize:20, letterSpacing:2, letterWeight:500,
     letterBgColor:'#1A1E28', letterBgAlpha:84, letterBgImage:'', letterColor:'#FFFFFF', letterAutoContrast:true,
     autoStart:true, presets:[]
   };
@@ -361,10 +362,10 @@
     c.activation = num(o.activation, 24);
     c.hintAlpha = num(o.hintAlpha, 0.16); c.animScale = num(o.animScale, 1);
     c.diagAction = o.diagAction || 'fan'; c.upAction = o.upAction || 'letters';
-    c.haptic = o.haptic !== false; c.hapticStrength = num(o.hapticStrength, 128); c.gameBlock = !!o.gameBlock; c.autoStart = o.autoStart !== false;
+    c.haptic = o.haptic !== false; c.hapticStrength = num(o.hapticStrength, 128); c.gameBlock = !!o.gameBlock; c.tripleTap = o.tripleTap !== false; c.autoStart = o.autoStart !== false;
     c.winW = num(o.winW, 62); c.winH = num(o.winH, 45);
     c.winMarginX = num(o.winMarginX, 8); c.winMarginY = num(o.winMarginY, 8);
-    c.letterX = num(o.letterX, 6); c.letterY = num(o.letterY, 12);
+    c.letterX = num(o.letterX, 0); if (c.letterX <= 6) c.letterX = 0; c.letterY = num(o.letterY, 12);
     c.letterW = num(o.letterW, 44); c.letterH = num(o.letterH, 70);
     c.letterSize = num(o.letterSize, 20); c.letterSpacing = num(o.letterSpacing, 2); c.letterWeight = num(o.letterWeight, 500);
     c.fanRadius = num(o.fanRadius, 180);
@@ -462,7 +463,7 @@
     $('hotX').value = state.hotX; $('hotY').value = state.hotY; $('hotColor').value = state.hotColor;
     syncHotImagePreview();
     $('diagAction').value = state.diagAction; $('upAction').value = state.upAction;
-    $('haptic').checked = state.haptic; $('hapticStrength').value = state.hapticStrength; $('autoStart').checked = state.autoStart; $('gameBlock').checked = state.gameBlock;
+    $('haptic').checked = state.haptic; $('hapticStrength').value = state.hapticStrength; $('autoStart').checked = state.autoStart; $('gameBlock').checked = state.gameBlock; $('tripleTap').checked = state.tripleTap;
     $('animScale').value = Math.round(state.animScale * 100);
     $('winW').value = state.winW; $('winH').value = state.winH;
     $('winMarginX').value = state.winMarginX; $('winMarginY').value = state.winMarginY;
@@ -518,7 +519,7 @@
       hotX: num($('hotX').value, 4), hotY: num($('hotY').value, 0), hotColor: $('hotColor').value,
       hotImage: state.hotImage || '',
       diagAction: $('diagAction').value, upAction: $('upAction').value,
-      haptic: $('haptic').checked, hapticStrength: num($('hapticStrength').value, 128), gameBlock: $('gameBlock').checked, animScale: num($('animScale').value, 100) / 100,
+      haptic: $('haptic').checked, hapticStrength: num($('hapticStrength').value, 128), gameBlock: $('gameBlock').checked, tripleTap: $('tripleTap').checked, animScale: num($('animScale').value, 100) / 100,
       winW: num($('winW').value, 62), winH: num($('winH').value, 45),
       winMarginX: num($('winMarginX').value, 8), winMarginY: num($('winMarginY').value, 8),
       letterX: num($('letterX').value, 6), letterY: num($('letterY').value, 12),

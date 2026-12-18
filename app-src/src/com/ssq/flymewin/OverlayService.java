@@ -522,7 +522,7 @@ public final class OverlayService extends Service implements CornerView.Listener
         int userId = android.os.Process.myUid() / 100000;
         boolean fairPlace = preset == null || (preset.anchor && !preset.locked);
         boolean forceStop = fromFan && preset != null && preset.forceStop;
-        Launcher.launch(this, app.pkg, app.cls, app.label, rect, userId, fairPlace, forceStop, new Launcher.Callback() {
+        Launcher.launch(this, app.pkg, app.cls, app.label, rect, userId, fairPlace, forceStop, true, new Launcher.Callback() {
             @Override
             public void done(boolean ok, String message) {
                 if (!ok) {

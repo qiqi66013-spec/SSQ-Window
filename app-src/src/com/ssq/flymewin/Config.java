@@ -40,12 +40,13 @@ public final class Config {
     public boolean haptic = true;
     public int hapticStrength = 128; // vibration amplitude 1..255
     public boolean gameBlock = false; // disable hot zone while a game is in the foreground
+    public boolean tripleTap = true;  // triple tap on the hot zone toggles gestures
     public float animScale = 1f;
     public float winW = 62f;         // percent of screen width
     public float winH = 45f;         // percent of screen height
     public float winMarginX = 8f;    // dp
     public float winMarginY = 8f;    // dp
-    public float letterX = 6f;       // dp from the active side
+    public float letterX = 0f;       // dp from the active side (0 = flush with screen edge)
     public float letterY = 12f;      // percent of screen height (top of the rail)
     public float letterSize = 20f;   // sp
     public float letterSpacing = 2f; // dp
@@ -114,12 +115,14 @@ public final class Config {
             c.haptic = o.optBoolean("haptic", c.haptic);
             c.hapticStrength = (int) clamp(o.optInt("hapticStrength", c.hapticStrength), 1f, 255f);
             c.gameBlock = o.optBoolean("gameBlock", false);
+            c.tripleTap = o.optBoolean("tripleTap", true);
             c.animScale = clamp(o.optDouble("animScale", c.animScale), 0.4f, 2f);
             c.winW = clamp(o.optDouble("winW", c.winW), 25f, 95f);
             c.winH = clamp(o.optDouble("winH", c.winH), 20f, 90f);
             c.winMarginX = clamp(o.optDouble("winMarginX", c.winMarginX), 0f, 80f);
             c.winMarginY = clamp(o.optDouble("winMarginY", c.winMarginY), 0f, 120f);
             c.letterX = clamp(o.optDouble("letterX", c.letterX), 0f, 80f);
+            if (c.letterX <= 6f) c.letterX = 0f; // keep the rail/blue highlight on the screen edge
             c.letterY = clamp(o.optDouble("letterY", c.letterY), 0f, 86f);
             c.letterSize = clamp(o.optDouble("letterSize", c.letterSize), 10f, 40f);
             c.letterSpacing = clamp(o.optDouble("letterSpacing", c.letterSpacing), 0f, 16f);
@@ -207,6 +210,7 @@ public final class Config {
             o.put("haptic", haptic);
             o.put("hapticStrength", hapticStrength);
             o.put("gameBlock", gameBlock);
+            o.put("tripleTap", tripleTap);
             o.put("animScale", animScale);
             o.put("winW", winW);
             o.put("winH", winH);

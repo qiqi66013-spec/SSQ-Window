@@ -264,19 +264,23 @@ public final class CornerView extends View {
                 if (active && action != Config.ACTION_NONE) {
                     listener.onDragEnd(corner, action, rawX, rawY);
                 } else if (SystemClock.uptimeMillis() - downTime < 450) {
-                    // Delay single-tap forwarding a little so three quick taps can be detected.
-                    long now = SystemClock.uptimeMillis();
-                    if (now - lastTapTime > 650) tapCount = 0;
-                    lastTapTime = now;
-                    lastTapX = rawX;
-                    lastTapY = rawY;
-                    tapCount++;
-                    tapHandler.removeCallbacks(resolveTap);
-                    if (tapCount >= 3) {
-                        tapCount = 0;
-                        listener.onTripleTap(corner);
+                    if (config.tripleTap) {
+                        // Delay single-tap forwarding a little so three quick taps can be detected.
+                        long now = SystemClock.uptimeMillis();
+                        if (now - lastTapTime > 650) tapCount = 0;
+                        lastTapTime = now;
+                        lastTapX = rawX;
+                        lastTapY = rawY;
+                        tapCount++;
+                        tapHandler.removeCallbacks(resolveTap);
+                        if (tapCount >= 3) {
+                            tapCount = 0;
+                            listener.onTripleTap(corner);
+                        } else {
+                            tapHandler.postDelayed(resolveTap, 340);
+                        }
                     } else {
-                        tapHandler.postDelayed(resolveTap, 340);
+                        listener.onTap(corner, rawX, rawY);
                     }
                 }
                 // Long press: intentionally does nothing.

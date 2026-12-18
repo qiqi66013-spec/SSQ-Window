@@ -16,7 +16,7 @@
   "winH": 45,
   "winMarginX": 8,
   "winMarginY": 8,
-  "letterX": 6,
+  "letterX": 0,
   "letterY": 12,
   "letterW": 44,
   "letterH": 70,
@@ -70,5 +70,6 @@
   "letterAutoContrast": true,
   "hapticStrength": 128,
   "gameBlock": false,
-  "letterWeight": 500
+  "letterWeight": 500,
+  "tripleTap": true
 }

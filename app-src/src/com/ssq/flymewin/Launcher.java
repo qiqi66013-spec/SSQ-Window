@@ -46,14 +46,14 @@ public final class Launcher {
 
     public static void launch(final Context ctx, final String pkg, final String cls, final String label,
                               final Rect rect, final int userId, final boolean fairPlace,
-                              final boolean forceStop, final Callback cb) {
+                              final boolean forceStop, final boolean stopIfRunning, final Callback cb) {
         EXEC.execute(new Runnable() {
             @Override
             public void run() {
                 boolean ok = false;
                 String msg = "";
                 try {
-                    msg = doLaunch(ctx, pkg, cls, rect, userId, fairPlace, forceStop);
+                    msg = doLaunch(ctx, pkg, cls, rect, userId, fairPlace, forceStop, stopIfRunning);
                     ok = msg.startsWith("ok");
                 } catch (Throwable t) {
                     msg = "exception:" + t;
@@ -132,18 +132,23 @@ public final class Launcher {
     }
 
     private static String doLaunch(Context ctx, String pkg, String cls, Rect rect, int userId,
-                                   boolean fairPlace, boolean forceStop) {
+                                   boolean fairPlace, boolean forceStop, boolean stopIfRunning) {
         prepareFreeform();
-        if (forceStop) {
-            Shell.exec("am force-stop " + pkg, 3000);
-            try {
-                Thread.sleep(80);
-            } catch (InterruptedException ignored) {
-            }
-        }
         String dump0 = dump(ctx);
         Task task = findTask(dump0, pkg, userId);
         if (task != null) markWindowedByBounds(ctx, task);
+        // Opening the same app from the corner a second time restarts it cleanly: force-stop
+        // the existing small window first, then open a fresh one.
+        if (forceStop || (stopIfRunning && task != null && task.windowed)) {
+            Shell.exec("am force-stop " + pkg, 3000);
+            try {
+                Thread.sleep(120);
+            } catch (InterruptedException ignored) {
+            }
+            dump0 = dump(ctx);
+            task = findTask(dump0, pkg, userId);
+            if (task != null) markWindowedByBounds(ctx, task);
+        }
         Rect useRect = rect;
         if (fairPlace) {
             int open = countFreeform(dump0);

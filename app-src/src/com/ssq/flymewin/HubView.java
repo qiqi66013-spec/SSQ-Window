@@ -20,6 +20,7 @@ import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -470,6 +471,7 @@ public final class HubView extends View {
         railX = Math.max(0f, Math.min(W - railW, railX));
         railY = startY;
         railH = height;
+        updateGestureExclusion();
         for (int i = 0; i < n; i++) {
             Slot s = new Slot();
             s.label = LETTERS.charAt(i);
@@ -488,6 +490,16 @@ public final class HubView extends View {
         int idx = (int) ((y - railY) / cellH);
         if (idx < 0 || idx >= slots.size()) return -1;
         return idx;
+    }
+
+    private void updateGestureExclusion() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                Rect r = new Rect((int) railX, (int) railY, (int) (railX + railW), (int) (railY + railH));
+                setSystemGestureExclusionRects(Collections.singletonList(r));
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private void buildPanel() {
@@ -831,37 +843,40 @@ public final class HubView extends View {
     }
 
     private void drawFan(Canvas canvas, float alpha) {
-        float a = Math.max(0f, Math.min(1f, anim));
         float rawAnim = anim;
+        boolean circleStyle = "circle".equals(config.hotStyle);
+        float hw = (circleStyle ? config.hotSize : config.hotW) * density / 2f;
+        float hh = (circleStyle ? config.hotSize : config.hotH) * density / 2f;
+        // Transition starts at the visible hot zone centre and curves past the screen corner.
+        float startX = corner == 0 ? config.hotX * density + hw : W - config.hotX * density - hw;
+        float startY = H - config.hotY * density - hh;
+        float ctrlX = corner == 0 ? 0f : W;
+        float ctrlY = H;
         for (int i = 0; i < fanItems.size(); i++) {
             FanItem it = fanItems.get(i);
             boolean sel = i == selectedFan || (mode == MODE_FAN_TOUCH && i == pressedFan);
             float ia = Math.max(0f, rawAnim * 1.45f - i * 0.075f);
             float iaVis = Math.min(1f, ia);
             float scale = (0.55f + 0.45f * iaVis) * (sel ? 1.13f + 0.14f * selectPulse : 1f);
-            float half = 23f * density * scale;
-            float rad = half * 0.62f;
-            float ox = corner == 0 ? 0f : W;
-            float ti = Math.max(0f, Math.min(1.06f, ia));
-            float cx = ox + (it.cx - ox) * ti;
-            float cy = H + (it.cy - H) * ti;
-            float alphaF = iaVis;
+            float radius = 23f * density * scale;
+            float t = Math.max(0f, Math.min(1.02f, ia));
+            float one = 1f - t;
+            float cx = one * one * startX + 2f * one * t * ctrlX + t * t * it.cx;
+            float cy = one * one * startY + 2f * one * t * ctrlY + t * t * it.cy;
+            float alphaF = Math.min(1f, ia);
             fill.setColor(Color.argb(Math.round((sel ? 1f : 0.96f) * alphaF * 255f), 255, 255, 255));
-            tmp.set(cx - half, cy - half, cx + half, cy + half);
-            canvas.drawRoundRect(tmp, rad, rad, fill);
+            canvas.drawCircle(cx, cy, radius, fill);
             if (sel) {
                 stroke.setStyle(Paint.Style.STROKE);
                 stroke.setStrokeWidth(3f * density);
-                stroke.setColor(Color.argb(Math.round(a * 255f), 96, 182, 255));
-                tmp.inset(-3.2f * density, -3.2f * density);
-                canvas.drawRoundRect(tmp, rad + 3f * density, rad + 3f * density, stroke);
+                stroke.setColor(Color.argb(Math.round(alphaF * 255f), 96, 182, 255));
+                canvas.drawCircle(cx, cy, radius + 3.2f * density, stroke);
             }
             if (it.app != null && it.app.bitmap != null) {
-                float inset = 2.5f * density * scale;
-                iconRect.set(cx - half + inset, cy - half + inset, cx + half - inset, cy + half - inset);
-                float iconRad = Math.max(2f * density, rad - inset * 0.5f);
+                float iconR = Math.max(2f * density, radius - 2.5f * density * scale);
+                iconRect.set(cx - iconR, cy - iconR, cx + iconR, cy + iconR);
                 iconClip.reset();
-                iconClip.addRoundRect(iconRect, iconRad, iconRad, Path.Direction.CW);
+                iconClip.addCircle(cx, cy, iconR, Path.Direction.CW);
                 canvas.save();
                 canvas.clipPath(iconClip);
                 canvas.drawBitmap(it.app.bitmap, null, iconRect, iconPaint);
@@ -923,7 +938,9 @@ public final class HubView extends View {
             Slot s = slots.get(i);
             boolean sel = i == selectedLetter || i == pressedLetter;
             if (sel) {
-                tmp.set(s.x + 4f * density, s.y + 1f * density, s.x + s.w - 4f * density, s.y + s.h - 1f * density);
+                float hl = railX <= 0.5f ? 0f : s.x + 4f * density;
+                float hr = railX + railW >= W - 0.5f ? W : s.x + s.w - 4f * density;
+                tmp.set(hl, s.y + 1f * density, hr, s.y + s.h - 1f * density);
                 fill.setColor(Color.argb(Math.round(0.24f * a * 255f), 96, 182, 255));
                 canvas.drawRoundRect(tmp, 12f * density, 12f * density, fill);
             }
