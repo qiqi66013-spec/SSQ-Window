@@ -4,8 +4,8 @@
 
 ## 下载
 
-- **最新版下载**：[SSQ-Window-v1.12.zip](https://github.com/qiqi66013-spec/SSQ-Window/releases/download/v1.12/SSQ-Window-v1.12.zip)
-- **源码包**：[SSQ-Window-v1.12-source.zip](https://github.com/qiqi66013-spec/SSQ-Window/releases/download/v1.12/SSQ-Window-v1.12-source.zip)
+- **最新版下载**：[SSQ-Window-v1.13.zip](https://github.com/qiqi66013-spec/SSQ-Window/releases/download/v1.13/SSQ-Window-v1.13.zip)
+- **源码包**：[SSQ-Window-v1.13-source.zip](https://github.com/qiqi66013-spec/SSQ-Window/releases/download/v1.13/SSQ-Window-v1.13-source.zip)
 - 官网下载页：[qiqi66013-spec.github.io/ClickFloat](https://qiqi66013-spec.github.io/ClickFloat/)
 - Telegram 频道：[t.me/SSQDL](https://t.me/SSQDL)
 
@@ -19,7 +19,7 @@
 - 上滑呼出字母条，背景模糊；字母条默认贴屏幕最边上，选中字母的蓝条也贴边，边缘可上下滑动；宽高、位置、字号、字重、字体（默认/细体/中等/粗黑/窄体/衬线/等宽/手写）、背景颜色/图片/透明度、字母颜色（自动浅底黑字/深底白字）均可调。
 - 滑到字母实时列出该字母下的全部应用；进入列表后上下滑动连续选择；松在「小窗」按钮上开系统小窗，松在应用其他位置全屏打开；滑出字母条关闭；该字母只有一个应用时直接打开。
 - 小窗自动使用本机系统小窗（ColorOS/小米/vivo/魅族等优先厂商圆角小窗，其他设备回退 AOSP freeform 5）；启动更稳，强制应用配置位置，已开小窗只聚焦不移动。
-- 设置入口：应用图标、模块「动作」按钮、通知、WebUI。设置页分页收纳、圆角多彩、可折叠，页面背景支持多色和自定义图片；三击热区可在设置中关闭/开启。
+- 设置入口：应用图标、模块「动作」按钮、通知、WebUI。设置页采用简洁的设置列表风格（彩色圆形图标 + 圆角分组），首页 6 个入口，子页面可返回；页面背景支持多色和自定义图片；三击热区可在设置中关闭/开启。
 - 设置页底部提供「加入频道」「软件更新」。
 - v1.12 起应用内设置页自带回退：即使模块脚本暂时缺失（例如只安装 APK，或模块更新后未重启），仍可使用「保存并应用」「安装/修复组件」。
 
