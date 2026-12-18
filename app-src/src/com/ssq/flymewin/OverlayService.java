@@ -467,7 +467,7 @@ public final class OverlayService extends Service implements CornerView.Listener
             @Override
             public void run() {
                 try {
-                    Thread.sleep(70);
+                    Thread.sleep(40);
                 } catch (InterruptedException ignored) {
                 }
                 Shell.Result r = Shell.appProcess(OverlayService.this, "tap " + x + " " + y, 1800);
@@ -480,7 +480,7 @@ public final class OverlayService extends Service implements CornerView.Listener
                         tapping = false;
                         addCorners();
                     }
-                }, 140);
+                }, 90);
             }
         }, "flymewin-tap").start();
     }

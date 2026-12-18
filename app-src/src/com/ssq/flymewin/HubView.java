@@ -110,6 +110,7 @@ public final class HubView extends View {
     private float scrollStart;
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint fanGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -864,6 +865,12 @@ public final class HubView extends View {
             float cx = one * one * startX + 2f * one * t * ctrlX + t * t * it.cx;
             float cy = one * one * startY + 2f * one * t * ctrlY + t * t * it.cy;
             float alphaF = Math.min(1f, ia);
+            // Soft halo behind every fan icon; selected icon gets a little extra light.
+            int glowA = Math.round((sel ? 0.20f + 0.10f * selectPulse : 0.12f) * alphaF * 255f);
+            fanGlow.setColor(Color.argb(glowA, 130, 195, 255));
+            canvas.drawCircle(cx, cy, radius * (sel ? 1.75f : 1.55f), fanGlow);
+            fanGlow.setColor(Color.argb(Math.round(0.08f * alphaF * 255f), 255, 255, 255));
+            canvas.drawCircle(cx, cy, radius * 1.22f, fanGlow);
             fill.setColor(Color.argb(Math.round((sel ? 1f : 0.96f) * alphaF * 255f), 255, 255, 255));
             canvas.drawCircle(cx, cy, radius, fill);
             if (sel) {

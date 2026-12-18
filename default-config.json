@@ -72,5 +72,6 @@
   "gameBlock": false,
   "letterWeight": 500,
   "tripleTap": true,
-  "letterFont": "sans-serif"
+  "letterFont": "sans-serif",
+  "hotResponseMs": 500
 }

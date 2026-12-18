@@ -245,6 +245,9 @@ public final class CornerView extends View {
                 float activation = Math.max(config.activation * density,
                         android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop());
                 if (!active && dist > activation) {
+                    if (SystemClock.uptimeMillis() - downTime < config.hotResponseMs) {
+                        return true;
+                    }
                     active = true;
                     action = (dx > Math.abs(dy) * 0.55f) ? config.diagAction : config.upAction;
                     if (action != Config.ACTION_NONE) {
@@ -277,7 +280,7 @@ public final class CornerView extends View {
                             tapCount = 0;
                             listener.onTripleTap(corner);
                         } else {
-                            tapHandler.postDelayed(resolveTap, 280);
+                            tapHandler.postDelayed(resolveTap, 200);
                         }
                     } else {
                         listener.onTap(corner, rawX, rawY);

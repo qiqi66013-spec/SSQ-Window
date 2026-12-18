@@ -33,6 +33,7 @@ public final class Config {
     public float hotY = 0f;          // dp from the bottom edge (0 = flush with screen bottom)
     public String hotColor = "#FFFFFF";
     public float activation = 24f;   // dp swipe distance before a gesture starts
+    public int hotResponseMs = 500; // hold/swipe time required before the hot zone reacts
     public float hintAlpha = 0.16f;  // corner glow
     public int diagAction = ACTION_FAN;
     public int upAction = ACTION_LETTERS;
@@ -109,6 +110,7 @@ public final class Config {
             c.hotY = clamp(o.optDouble("hotY", 0), 0f, 300f);
             c.hotColor = normalizeColor(o.optString("hotColor", c.hotColor));
             c.activation = clamp(o.optDouble("activation", c.activation), 10f, 80f);
+            c.hotResponseMs = (int) clamp(o.optInt("hotResponseMs", c.hotResponseMs), 500f, 5000f);
             c.hintAlpha = clamp(o.optDouble("hintAlpha", c.hintAlpha), 0f, 0.6f);
             c.diagAction = actionOf(o.optString("diagAction", "fan"));
             c.upAction = actionOf(o.optString("upAction", "letters"));
@@ -205,6 +207,7 @@ public final class Config {
             o.put("hotY", hotY);
             o.put("hotColor", hotColor);
             o.put("activation", activation);
+            o.put("hotResponseMs", hotResponseMs);
             o.put("hintAlpha", hintAlpha);
             o.put("diagAction", actionName(diagAction));
             o.put("upAction", actionName(upAction));
