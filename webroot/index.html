@@ -207,6 +207,20 @@
   body{background:#000!important}
   body.light-bg{background:#f3f5f9!important}
   body.light-bg .top.simple h1{color:#0b1220!important}
+
+  .page-wrap{padding-top:28px!important}
+  .color-dot{width:36px!important;height:36px!important;padding:0!important;border:3px solid #fff!important;border-radius:50%!important;box-shadow:0 0 0 1px #dbe3ef,0 2px 6px rgba(15,23,42,.12)!important;overflow:hidden;background:#fff}
+  .color-dot::-webkit-color-swatch-wrapper{padding:0}
+  .color-dot::-webkit-color-swatch{border:0;border-radius:50%}
+  .hot-color-card{background:linear-gradient(135deg,#f8fbff,#eef5ff);border:1px solid #e3ecf8;border-radius:18px;padding:10px 12px;margin:8px 0}
+  .hot-color-line{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+  .hot-color-line>label:first-child{font-size:12px;color:#475569;flex:0 0 72px}
+  .file-btn{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 13px;border-radius:12px;background:#2563eb;color:#fff;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .file-btn input{display:none}
+  .hot-color-line .btn.small{height:32px;padding:0 10px}
+  .hot-color-line img{width:36px;height:36px;border-radius:50%;object-fit:cover;border:2px solid #fff;box-shadow:0 0 0 1px #dbe3ef}
+  .sl label{color:#475569}
+  .fold-title{border-radius:14px!important;background:var(--accent-soft)!important}
 </style>
 </head>
 <body>
@@ -278,10 +292,22 @@
 
   <div class="card page" data-tab="hot">
     <h2>角落与手势</h2>
-    <div class="row wrap">
-      <label class="switch"><input type="checkbox" id="triggerLeft"> 左下角</label>
-      <label class="switch"><input type="checkbox" id="triggerRight"> 右下角</label>
-      <label class="switch"><input type="checkbox" id="hotHidden"> 隐藏热区（仍可滑动）</label>
+    <div class="fold collapsed"><button class="fold-title" type="button">▸ 角落开关（左下角 / 右下角 / 隐藏热区）</button>
+      <div class="row wrap">
+        <label class="switch"><input type="checkbox" id="triggerLeft"> 左下角</label>
+        <label class="switch"><input type="checkbox" id="triggerRight"> 右下角</label>
+        <label class="switch"><input type="checkbox" id="hotHidden"> 隐藏热区（仍可滑动）</label>
+      </div>
+    </div>
+    <div class="fold collapsed"><button class="fold-title" type="button">▸ 滑动手势</button>
+      <div class="grid2">
+        <label class="field">斜滑动手势
+          <select id="diagAction"><option value="fan">扇形预设</option><option value="letters">字母栏</option><option value="none">不响应</option></select>
+        </label>
+        <label class="field">向上滑动手势
+          <select id="upAction"><option value="letters">字母栏</option><option value="fan">扇形预设</option><option value="none">不响应</option></select>
+        </label>
+      </div>
     </div>
     <label class="field" style="margin:8px 0">热区样式
       <select id="hotStyle">
@@ -294,42 +320,41 @@
     <div class="sl" id="hotSizeWrap"><label>圆形直径</label><input type="range" id="hotSize" min="28" max="200" step="2"><b id="hotSizeV"></b></div>
     <div class="sl hotwh"><label>热区宽度</label><input type="range" id="hotW" min="28" max="300" step="2"><b id="hotWV"></b></div>
     <div class="sl hotwh"><label>热区高度</label><input type="range" id="hotH" min="28" max="300" step="2"><b id="hotHV"></b></div>
-    <div class="fold collapsed"><button class="fold-title" type="button">▸ 更多热区设置（触发距离 / 坐标 / 颜色 / 图片 / 光晕）</button>
     <div class="sl"><label>触发距离</label><input type="range" id="activation" min="10" max="70" step="2"><b id="activationV"></b></div>
     <div class="sl"><label>响应时间</label><input type="range" id="hotResponseMs" min="500" max="5000" step="500"><b id="hotResponseMsV"></b></div>
     <div class="sl"><label>光晕透明度</label><input type="range" id="hintAlpha" min="0" max="60" step="1"><b id="hintAlphaV"></b></div>
     <div class="sl"><label>热区 X（距侧边）</label><input type="range" id="hotX" min="-10" max="160" step="1"><b id="hotXV"></b></div>
     <div class="sl"><label>热区 Y（0=贴底）</label><input type="range" id="hotY" min="0" max="160" step="1"><b id="hotYV"></b></div>
-    <div class="row"><label>热区颜色</label><input type="color" id="hotColor" value="#ffffff" style="width:52px;height:34px;padding:2px;border-radius:9px;background:#fff"><span class="hint" style="margin:0">圆形热区与光晕使用这个颜色</span></div>
-    <div class="row wrap">
-      <img id="hotImagePreview" alt="热区背景" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:1px solid #dbe3ef;background:#f8fafc;display:none">
-      <input type="file" id="hotImageFile" accept="image/*" style="flex:1;min-width:140px;font-size:12px">
-      <button class="btn small" id="hotImageClear" type="button">清除图片</button>
+    <div class="hot-color-card">
+      <div class="hot-color-line">
+        <label>热区颜色</label>
+        <input type="color" id="hotColor" class="color-dot" value="#ffffff">
+        <img id="hotImagePreview" alt="" style="display:none">
+        <label class="file-btn">选择图片<input type="file" id="hotImageFile" accept="image/*"></label>
+        <button class="btn small" id="hotImageClear" type="button">清除图片</button>
+      </div>
     </div>
-    <div class="hint" style="margin:-2px 0 12px">可选：给圆形热区设置背景图片（自动压缩成 160px）。热区只响应滑动，单击不执行任何操作。</div>
-    </div>
-    <div class="grid2">
-      <label class="field">斜滑动手势
-        <select id="diagAction"><option value="fan">扇形预设</option><option value="letters">字母栏</option><option value="none">不响应</option></select>
-      </label>
-      <label class="field">向上滑动手势
-        <select id="upAction"><option value="letters">字母栏</option><option value="fan">扇形预设</option><option value="none">不响应</option></select>
-      </label>
-    </div>
-    <div class="fold collapsed"><button class="fold-title" type="button">▸ 其他（震动 / 开机自启 / 动画速度）</button>
+    <div class="fold collapsed"><button class="fold-title" type="button">▸ 其他（震动 / 动画速度）</button>
       <div class="row" style="margin:0;gap:8px">
         <label class="switch" style="min-width:0"><input type="checkbox" id="haptic"> 震动反馈</label>
       </div>
       <div class="sl"><label>震动强度</label><input type="range" id="hapticStrength" min="1" max="255" step="1"><b id="hapticStrengthV"></b></div>
       <div class="sl"><label>动画速度</label><input type="range" id="animScale" min="50" max="150" step="5"><b id="animScaleV"></b></div>
     </div>
-    <div class="tip">从角落<b>斜着滑向屏幕内</b>拉出扇形预设；<b>向上滑</b>呼出字母条，滑到某个字母时旁边立即列出该字母下的<b>全部应用</b>。手指<b>滑进应用列表</b>：松在「小窗」按钮上（左下角在应用前，右下角在应用后）→以系统小窗打开，松在该应用其他位置→全屏打开；滑出字母条和列表之外松手→关闭；只松在字母条上→关闭字母条（该字母仅有一个应用时直接打开它）。热区只响应滑动，单击不响应且会把点击透传给下方应用，<b>长按无操作</b>。热区提供多种圆润样式，大小/宽高都可调，可完全隐藏仍保留手势。</div>
   </div>
 
   <div class="card page" data-tab="fan">
     <h2>扇形预设应用 <span id="presetCount" class="sub" style="float:right;font-weight:400"></span></h2>
     <div class="hint">最多 6 个。点「添加预设」会弹出系统软件列表（自动读取已安装应用），点哪个软件就直接加入扇形区域；也可以删除或重新选择。斜滑时拖动手指选择，松手即以系统小窗打开。窗口位置默认贴当前角落；取消「贴当前角落」后可用 x / y 指定屏幕百分比坐标。新打开的多个小窗会由系统自动错开位置（公平分配），已打开的小窗只聚焦不移动。</div>
     <div class="sl"><label>图标离角落</label><input type="range" id="fanRadius" min="70" max="320" step="2"><b id="fanRadiusV"></b></div>
+    <label class="field" style="margin:8px 0">打开动画
+      <select id="launchAnim">
+        <option value="beam">光弧</option>
+        <option value="ripple">波纹</option>
+        <option value="flash">闪光</option>
+        <option value="none">无</option>
+      </select>
+    </label>
     <div id="presetRow" class="preset-row"></div>
     <button class="btn small blue" id="addPreset" type="button">＋ 添加应用</button>
     <div class="hint" style="margin-top:8px">点图标锁定 / 解锁（锁定后固定使用当前角落坐标，不参与多窗自动错开）；点图标右上角 × 删除；点「添加应用」从系统软件列表选择。</div>
@@ -351,6 +376,7 @@
     <div class="sl"><label>字母条高度</label><input type="range" id="letterH" min="15" max="95" step="1"><b id="letterHV"></b></div>
     <div class="sl"><label>字母大小</label><input type="range" id="letterSize" min="10" max="36" step="1"><b id="letterSizeV"></b></div>
     <div class="sl"><label>字母粗细</label><input type="range" id="letterWeight" min="100" max="900" step="100"><b id="letterWeightV"></b></div>
+    <div class="sl"><label>字母间距</label><input type="range" id="letterSpacing" min="0" max="14" step="1"><b id="letterSpacingV"></b></div>
     <label class="field" style="margin:6px 0">字母字体
       <select id="letterFont">
         <option value="sans-serif">默认无衬线</option>
@@ -363,8 +389,7 @@
         <option value="cursive">手写体</option>
       </select>
     </label>
-    <div class="sl"><label>字母间距</label><input type="range" id="letterSpacing" min="0" max="14" step="1"><b id="letterSpacingV"></b></div>
-    <div class="fold collapsed"><button class="fold-title" type="button">▸ 字母条背景与字母颜色（颜色 / 图片 / 透明 / 自动对比）</button>
+    <div class="fold collapsed"><button class="fold-title" type="button">▸ 字母条背景与颜色</button>
     <div class="row wrap">
       <label>背景颜色</label><input type="color" id="letterBgColor" value="#1a1e28" style="width:52px;height:34px;padding:2px;border-radius:9px;background:#fff">
       <label class="switch" style="flex:1;min-width:130px"><input type="checkbox" id="letterTransparent"> 透明字母栏</label>
@@ -377,7 +402,7 @@
     </div>
     <div class="hint" style="margin:-2px 0 12px">可设置背景颜色、不透明度或自定义图片；勾选「透明字母栏」后背景完全透明（只显示字母）。</div>
     <div class="row wrap">
-      <label>字母颜色</label><input type="color" id="letterColor" value="#ffffff" style="width:52px;height:34px;padding:2px;border-radius:9px;background:#fff">
+      <label>字母颜色</label><input type="color" id="letterColor" class="color-dot" value="#ffffff">
       <label class="switch" style="flex:1;min-width:160px"><input type="checkbox" id="letterAutoContrast"> 字母颜色自动对比（浅底黑字 / 深底白字）</label>
     </div>
     </div>
@@ -401,7 +426,7 @@
     <div class="hint" style="margin-top:8px">首次使用请在 KernelSU 管理器里给「SSQ小窗」授予 root，否则无法把小窗坐标和形态应用到系统窗口。</div>
   </div>
 
-  <div class="footer">SSQ小窗 v1.15 · 作者 声声柒</div>
+  <div class="footer">SSQ小窗 v1.16 · 作者 声声柒</div>
 </div>
 
 <div id="appPicker" class="modal hidden" role="dialog" aria-modal="true" aria-label="选择要加入扇形的软件">
@@ -424,7 +449,7 @@
   var state = {
     triggerLeft:true, triggerRight:true, hotSize:64, hotW:64, hotH:64, hotStyle:'circle', hotHidden:false, hotX:4, hotY:0, hotColor:'#FFFFFF', hotImage:'',
     activation:24, hotResponseMs:500, hintAlpha:0.16,
-    diagAction:'fan', upAction:'letters', haptic:true, hapticStrength:128, gameBlock:false, tripleTap:true, animScale:1,
+    diagAction:'fan', upAction:'letters', launchAnim:'beam', haptic:true, hapticStrength:128, gameBlock:false, tripleTap:true, animScale:1,
     winW:62, winH:45, winMarginX:8, winMarginY:8,
     fanRadius:180,
     letterX:0, letterY:12, letterW:44, letterH:70, letterSize:20, letterSpacing:2, letterWeight:500, letterFont:'sans-serif',
@@ -483,6 +508,7 @@
     c.activation = num(o.activation, 24); c.hotResponseMs = num(o.hotResponseMs, 500);
     c.hintAlpha = num(o.hintAlpha, 0.16); c.animScale = num(o.animScale, 1);
     c.diagAction = o.diagAction || 'fan'; c.upAction = o.upAction || 'letters';
+    c.launchAnim = ['beam','ripple','flash','none'].indexOf(String(o.launchAnim||'')) >= 0 ? String(o.launchAnim) : 'beam';
     c.haptic = o.haptic !== false; c.hapticStrength = num(o.hapticStrength, 128); c.gameBlock = !!o.gameBlock; c.tripleTap = o.tripleTap !== false; c.autoStart = o.autoStart !== false;
     c.winW = num(o.winW, 62); c.winH = num(o.winH, 45);
     c.winMarginX = num(o.winMarginX, 8); c.winMarginY = num(o.winMarginY, 8);
@@ -584,7 +610,7 @@
     $('activation').value = state.activation; $('hotResponseMs').value = state.hotResponseMs; $('hintAlpha').value = Math.round(state.hintAlpha * 100);
     $('hotX').value = state.hotX; $('hotY').value = state.hotY; $('hotColor').value = state.hotColor;
     syncHotImagePreview();
-    $('diagAction').value = state.diagAction; $('upAction').value = state.upAction;
+    $('diagAction').value = state.diagAction; $('upAction').value = state.upAction; $('launchAnim').value = state.launchAnim;
     $('haptic').checked = state.haptic; $('hapticStrength').value = state.hapticStrength; $('autoStart').checked = state.autoStart; $('gameBlock').checked = state.gameBlock; $('tripleTap').checked = state.tripleTap;
     $('animScale').value = Math.round(state.animScale * 100);
     $('winW').value = state.winW; $('winH').value = state.winH;
@@ -641,7 +667,7 @@
       hintAlpha: num($('hintAlpha').value, 16) / 100,
       hotX: num($('hotX').value, 4), hotY: num($('hotY').value, 0), hotColor: $('hotColor').value,
       hotImage: state.hotImage || '',
-      diagAction: $('diagAction').value, upAction: $('upAction').value,
+      diagAction: $('diagAction').value, upAction: $('upAction').value, launchAnim: $('launchAnim').value,
       haptic: $('haptic').checked, hapticStrength: num($('hapticStrength').value, 128), gameBlock: $('gameBlock').checked, tripleTap: $('tripleTap').checked, animScale: num($('animScale').value, 100) / 100,
       winW: num($('winW').value, 62), winH: num($('winH').value, 45),
       winMarginX: num($('winMarginX').value, 8), winMarginY: num($('winMarginY').value, 8),

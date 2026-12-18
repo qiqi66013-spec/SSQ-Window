@@ -236,6 +236,7 @@ public final class OverlayService extends Service implements CornerView.Listener
         p.x = dp(config.hotX);
         p.y = dp(config.hotY);
         p.setTitle("FlymeWin-Corner-" + (corner == 0 ? "L" : "R"));
+        preferHighRefresh(p);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
@@ -301,6 +302,25 @@ public final class OverlayService extends Service implements CornerView.Listener
         rightView = null;
     }
 
+    private void preferHighRefresh(WindowManager.LayoutParams p) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                android.view.Display display = getSystemService(WindowManager.class).getDefaultDisplay();
+                android.view.Display.Mode best = null;
+                for (android.view.Display.Mode m : display.getSupportedModes()) {
+                    if (best == null || m.getRefreshRate() > best.getRefreshRate() + 0.1f) {
+                        best = m;
+                    }
+                }
+                if (best != null) {
+                    p.preferredDisplayModeId = best.getModeId();
+                    p.preferredRefreshRate = best.getRefreshRate();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private WindowManager.LayoutParams makeHubParams(boolean touchable) {
         int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -316,6 +336,7 @@ public final class OverlayService extends Service implements CornerView.Listener
         p.x = 0;
         p.y = 0;
         p.setTitle("FlymeWin-Hub");
+        preferHighRefresh(p);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         }
@@ -503,9 +524,21 @@ public final class OverlayService extends Service implements CornerView.Listener
 
     @Override
     public void onLaunch(AppRepo.App app, Config.Preset preset) {
-        int corner = activeCorner;
-        hideHub();
-        launchWindow(app, preset, corner, false);
+        final int corner = activeCorner;
+        final AppRepo.App target = app;
+        final Config.Preset targetPreset = preset;
+        Runnable go = new Runnable() {
+            @Override
+            public void run() {
+                hideHub();
+                launchWindow(target, targetPreset, corner, false);
+            }
+        };
+        if (hub != null && target != null) {
+            hub.playLaunchEffect(target.pkg, go);
+        } else {
+            go.run();
+        }
     }
 
     @Override

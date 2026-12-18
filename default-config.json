@@ -73,5 +73,6 @@
   "letterWeight": 500,
   "tripleTap": true,
   "letterFont": "sans-serif",
-  "hotResponseMs": 500
+  "hotResponseMs": 500,
+  "launchAnim": "beam"
 }

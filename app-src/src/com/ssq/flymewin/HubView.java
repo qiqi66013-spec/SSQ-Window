@@ -1,5 +1,7 @@
 package com.ssq.flymewin;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -85,6 +87,13 @@ public final class HubView extends View {
     private float fanRadius;
     private float selectPulse = 0f;
     private ValueAnimator pulseAnim;
+
+    private boolean effectActive = false;
+    private float effectT = 0f;
+    private String effectType = "beam";
+    private float effectOriginX, effectOriginY, effectTargetX, effectTargetY;
+    private ValueAnimator effectAnimator;
+    private final Path effectPath = new Path();
 
     private final List<Slot> slots = new ArrayList<>();
     private int selectedLetter = -1;
@@ -588,7 +597,7 @@ public final class HubView extends View {
             @Override
             public void onAnimationUpdate(ValueAnimator animation) {
                 anim = (Float) animation.getAnimatedValue();
-                invalidate();
+                postInvalidateOnAnimation();
             }
         });
         animator.start();
@@ -631,7 +640,7 @@ public final class HubView extends View {
             @Override
             public void onAnimationUpdate(ValueAnimator animation) {
                 selectPulse = (Float) animation.getAnimatedValue();
-                invalidate();
+                postInvalidateOnAnimation();
             }
         });
         pulseAnim.start();
@@ -641,7 +650,7 @@ public final class HubView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
-        if (mode == MODE_NONE) return false;
+        if (mode == MODE_NONE || effectActive) return false;
         float x = ev.getX();
         float y = ev.getY();
         switch (ev.getActionMasked()) {
@@ -819,6 +828,107 @@ public final class HubView extends View {
                 drawPanel(canvas);
             }
         }
+        if (effectActive || effectT > 0f) {
+            drawLaunchEffect(canvas);
+        }
+    }
+
+    private void drawLaunchEffect(Canvas canvas) {
+        float t = Math.max(0f, Math.min(1f, effectT));
+        float fade = Math.max(0f, 1f - t);
+        if ("beam".equals(effectType)) {
+            float ctrlX = corner == 0 ? 0f : W;
+            float ctrlY = H;
+            effectPath.reset();
+            effectPath.moveTo(effectOriginX, effectOriginY);
+            effectPath.quadTo(ctrlX, ctrlY, effectTargetX, effectTargetY);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+            stroke.setStrokeJoin(Paint.Join.ROUND);
+            stroke.setColor(Color.argb(Math.round(0.35f * fade * 255f), 120, 190, 255));
+            stroke.setStrokeWidth(10f * density * (1f - 0.55f * t));
+            canvas.drawPath(effectPath, stroke);
+            stroke.setColor(Color.argb(Math.round(0.95f * fade * 255f), 220, 242, 255));
+            stroke.setStrokeWidth(2.5f * density);
+            canvas.drawPath(effectPath, stroke);
+            float u = 1f - t;
+            float px = u * u * effectOriginX + 2f * u * t * ctrlX + t * t * effectTargetX;
+            float py = u * u * effectOriginY + 2f * u * t * ctrlY + t * t * effectTargetY;
+            fill.setColor(Color.argb(Math.round(fade * 255f), 255, 255, 255));
+            canvas.drawCircle(px, py, (2.2f + 2.2f * t) * density, fill);
+        } else if ("ripple".equals(effectType)) {
+            stroke.setStyle(Paint.Style.STROKE);
+            for (int i = 0; i < 3; i++) {
+                float p = (t + i * 0.16f) % 1f;
+                float rr = (16f + 68f * p) * density;
+                stroke.setColor(Color.argb(Math.round(0.55f * (1f - p) * fade * 255f), 130, 200, 255));
+                stroke.setStrokeWidth((2.5f - 1.2f * p) * density);
+                canvas.drawCircle(effectTargetX, effectTargetY, rr, stroke);
+            }
+            fill.setColor(Color.argb(Math.round(0.25f * fade * 255f), 255, 255, 255));
+            canvas.drawCircle(effectTargetX, effectTargetY, 24f * density, fill);
+        } else if ("flash".equals(effectType)) {
+            fill.setColor(Color.argb(Math.round(0.45f * fade * 255f), 150, 210, 255));
+            canvas.drawCircle(effectTargetX, effectTargetY, (24f + 55f * t) * density, fill);
+            fill.setColor(Color.argb(Math.round(0.9f * fade * 255f), 255, 255, 255));
+            canvas.drawCircle(effectTargetX, effectTargetY, (10f + 16f * t) * density, fill);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setColor(Color.argb(Math.round(0.8f * fade * 255f), 255, 255, 255));
+            stroke.setStrokeWidth(2f * density);
+            canvas.drawCircle(effectTargetX, effectTargetY, (20f + 50f * t) * density, stroke);
+        }
+    }
+
+    /** Plays a small transition effect from the hot zone/icon before the app window is opened. */
+    public void playLaunchEffect(String pkg, final Runnable end) {
+        if (config == null || "none".equals(config.launchAnim) || effectActive
+                || !(mode == MODE_FAN_DRAG || mode == MODE_FAN_TOUCH)) {
+            if (end != null) end.run();
+            return;
+        }
+        float tx = -1f, ty = -1f;
+        for (FanItem it : fanItems) {
+            if (it.app != null && pkg != null && pkg.equals(it.app.pkg)) {
+                tx = it.cx;
+                ty = it.cy;
+                break;
+            }
+        }
+        if (tx < 0f || ty < 0f) {
+            if (end != null) end.run();
+            return;
+        }
+        boolean circleStyle = "circle".equals(config.hotStyle);
+        float hw = (circleStyle ? config.hotSize : config.hotW) * density / 2f;
+        float hh = (circleStyle ? config.hotSize : config.hotH) * density / 2f;
+        effectOriginX = corner == 0 ? config.hotX * density + hw : W - config.hotX * density - hw;
+        effectOriginY = H - config.hotY * density - hh;
+        effectTargetX = tx;
+        effectTargetY = ty;
+        effectType = config.launchAnim;
+        effectActive = true;
+        effectT = 0f;
+        if (effectAnimator != null) effectAnimator.cancel();
+        effectAnimator = ValueAnimator.ofFloat(0f, 1f);
+        effectAnimator.setDuration(Math.max(90, (long) (190 * config.animScale)));
+        effectAnimator.setInterpolator(new DecelerateInterpolator());
+        effectAnimator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator animation) {
+                effectT = (Float) animation.getAnimatedValue();
+                postInvalidateOnAnimation();
+            }
+        });
+        effectAnimator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                effectActive = false;
+                effectT = 0f;
+                invalidate();
+                if (end != null) end.run();
+            }
+        });
+        effectAnimator.start();
     }
 
     private void drawGhost(Canvas canvas, float alpha) {

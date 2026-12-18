@@ -34,6 +34,7 @@ public final class Config {
     public String hotColor = "#FFFFFF";
     public float activation = 24f;   // dp swipe distance before a gesture starts
     public int hotResponseMs = 500; // hold/swipe time required before the hot zone reacts
+    public String launchAnim = "beam"; // none / beam / ripple / flash
     public float hintAlpha = 0.16f;  // corner glow
     public int diagAction = ACTION_FAN;
     public int upAction = ACTION_LETTERS;
@@ -111,6 +112,7 @@ public final class Config {
             c.hotColor = normalizeColor(o.optString("hotColor", c.hotColor));
             c.activation = clamp(o.optDouble("activation", c.activation), 10f, 80f);
             c.hotResponseMs = (int) clamp(o.optInt("hotResponseMs", c.hotResponseMs), 500f, 5000f);
+            c.launchAnim = animOf(o.optString("launchAnim", c.launchAnim));
             c.hintAlpha = clamp(o.optDouble("hintAlpha", c.hintAlpha), 0f, 0.6f);
             c.diagAction = actionOf(o.optString("diagAction", "fan"));
             c.upAction = actionOf(o.optString("upAction", "letters"));
@@ -208,6 +210,7 @@ public final class Config {
             o.put("hotColor", hotColor);
             o.put("activation", activation);
             o.put("hotResponseMs", hotResponseMs);
+            o.put("launchAnim", launchAnim);
             o.put("hintAlpha", hintAlpha);
             o.put("diagAction", actionName(diagAction));
             o.put("upAction", actionName(upAction));
@@ -255,6 +258,13 @@ public final class Config {
         } catch (Throwable ignored) {
         }
         return o;
+    }
+
+    public static String animOf(String s) {
+        if (s == null) return "beam";
+        String v = s.trim();
+        if ("none".equals(v) || "beam".equals(v) || "ripple".equals(v) || "flash".equals(v)) return v;
+        return "beam";
     }
 
     public static String fontOf(String s) {
