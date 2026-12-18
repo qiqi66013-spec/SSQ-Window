@@ -327,7 +327,7 @@ public final class HubView extends View {
                     pressedRow = -1;
                     pressedSmall = -1;
                 } else {
-                    float deltaRows = (dragPanelBaseY - fy) / Math.max(1f, rowH);
+                    float deltaRows = (fy - dragPanelBaseY) / Math.max(1f, rowH);
                     int row = (int) Math.round(dragRowStart + deltaRows);
                     row = Math.max(0, Math.min(total - 1, row));
                     pressedRow = row;

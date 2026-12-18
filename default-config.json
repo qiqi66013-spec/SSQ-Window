@@ -12,10 +12,10 @@
   "upAction": "letters",
   "haptic": true,
   "animScale": 1.0,
-  "winW": 62,
-  "winH": 45,
-  "winMarginX": 8,
-  "winMarginY": 8,
+  "winW": 55,
+  "winH": 40,
+  "winMarginX": 32,
+  "winMarginY": 120,
   "letterX": 0,
   "letterY": 12,
   "letterW": 44,
@@ -74,5 +74,6 @@
   "tripleTap": true,
   "letterFont": "sans-serif",
   "hotResponseMs": 500,
-  "launchAnim": "beam"
+  "launchAnim": "beam",
+  "hotResponseEnabled": true
 }

@@ -245,7 +245,8 @@ public final class CornerView extends View {
                 float activation = Math.max(config.activation * density,
                         android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop());
                 if (!active && dist > activation) {
-                    if (SystemClock.uptimeMillis() - downTime < config.hotResponseMs) {
+                    long needDelay = config.hotResponseEnabled ? config.hotResponseMs : 0L;
+                    if (SystemClock.uptimeMillis() - downTime < needDelay) {
                         return true;
                     }
                     active = true;

@@ -1,5 +1,8 @@
 package com.ssq.flymewin;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -15,6 +18,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.BitmapFactory;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
@@ -28,6 +32,7 @@ import android.util.DisplayMetrics;
 import android.util.Base64;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.Toast;
 
@@ -72,6 +77,14 @@ public final class OverlayService extends Service implements CornerView.Listener
     private volatile boolean featuresEnabled = true;
     private ScheduledExecutorService gameScheduler;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private View launchScrim;
+    private ValueAnimator launchScrimAnim;
+    private final Runnable fadeScrimRunnable = new Runnable() {
+        @Override
+        public void run() {
+            fadeLaunchScrim();
+        }
+    };
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
     private SharedPreferences prefs;
     private SharedPreferences.OnSharedPreferenceChangeListener prefsListener;
@@ -302,6 +315,75 @@ public final class OverlayService extends Service implements CornerView.Listener
         rightView = null;
     }
 
+    private void showLaunchScrim() {
+        try {
+            if (launchScrim == null) {
+                View v = new View(this);
+                v.setBackgroundColor(Color.argb(78, 0, 0, 0));
+                WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+                        WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                                | WindowManager.LayoutParams.FLAG_BLUR_BEHIND,
+                        PixelFormat.TRANSLUCENT);
+                p.gravity = Gravity.TOP | Gravity.LEFT;
+                p.setTitle("FlymeWin-LaunchScrim");
+                preferHighRefresh(p);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    try {
+                        p.setBlurBehindRadius(Math.max(1, Math.round(16f * density)));
+                    } catch (Throwable ignored) {
+                    }
+                }
+                wm.addView(v, p);
+                launchScrim = v;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void fadeLaunchScrim() {
+        if (launchScrim == null || launchScrimAnim != null) return;
+        try {
+            launchScrimAnim = ValueAnimator.ofFloat(1f, 0f);
+            launchScrimAnim.setDuration(260);
+            launchScrimAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override
+                public void onAnimationUpdate(ValueAnimator animation) {
+                    if (launchScrim != null) {
+                        launchScrim.setAlpha((Float) animation.getAnimatedValue());
+                    }
+                }
+            });
+            launchScrimAnim.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    removeLaunchScrim();
+                }
+            });
+            launchScrimAnim.start();
+        } catch (Throwable t) {
+            removeLaunchScrim();
+        }
+    }
+
+    private void removeLaunchScrim() {
+        try {
+            if (launchScrimAnim != null) {
+                launchScrimAnim.cancel();
+                launchScrimAnim = null;
+            }
+            if (launchScrim != null) {
+                wm.removeView(launchScrim);
+                launchScrim = null;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void preferHighRefresh(WindowManager.LayoutParams p) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -530,8 +612,11 @@ public final class OverlayService extends Service implements CornerView.Listener
         Runnable go = new Runnable() {
             @Override
             public void run() {
+                showLaunchScrim();
                 hideHub();
                 launchWindow(target, targetPreset, corner, false);
+                main.removeCallbacks(fadeScrimRunnable);
+                main.postDelayed(fadeScrimRunnable, 1100);
             }
         };
         if (hub != null && target != null) {
@@ -561,6 +646,7 @@ public final class OverlayService extends Service implements CornerView.Listener
         Launcher.launch(this, app.pkg, app.cls, app.label, rect, userId, fairPlace, forceStop, true, new Launcher.Callback() {
             @Override
             public void done(boolean ok, String message) {
+                fadeLaunchScrim();
                 if (!ok) {
                     try {
                         Toast.makeText(OverlayService.this, "无法打开小窗：" + app.label,
@@ -687,6 +773,8 @@ public final class OverlayService extends Service implements CornerView.Listener
         }
         hideHub();
         removeCorners();
+        main.removeCallbacks(fadeScrimRunnable);
+        removeLaunchScrim();
         try {
             if (gameScheduler != null) gameScheduler.shutdownNow();
             bg.shutdownNow();

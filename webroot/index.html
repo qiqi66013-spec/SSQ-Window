@@ -221,6 +221,10 @@
   .hot-color-line img{width:36px;height:36px;border-radius:50%;object-fit:cover;border:2px solid #fff;box-shadow:0 0 0 1px #dbe3ef}
   .sl label{color:#475569}
   .fold-title{border-radius:14px!important;background:var(--accent-soft)!important}
+
+  body{display:flex!important;flex-direction:column;justify-content:center!important;min-height:100vh}
+  .page-wrap,.actions{flex:0 0 auto}
+  .page-wrap{padding-top:10px!important}
 </style>
 </head>
 <body>
@@ -321,7 +325,11 @@
     <div class="sl hotwh"><label>热区宽度</label><input type="range" id="hotW" min="28" max="300" step="2"><b id="hotWV"></b></div>
     <div class="sl hotwh"><label>热区高度</label><input type="range" id="hotH" min="28" max="300" step="2"><b id="hotHV"></b></div>
     <div class="sl"><label>触发距离</label><input type="range" id="activation" min="10" max="70" step="2"><b id="activationV"></b></div>
-    <div class="sl"><label>响应时间</label><input type="range" id="hotResponseMs" min="500" max="5000" step="500"><b id="hotResponseMsV"></b></div>
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <label style="font-size:12px;color:#475569">热区响应时间</label>
+      <span class="toggle"><input type="checkbox" id="hotResponseEnabled"><span></span></span>
+    </div>
+    <div class="sl"><label>响应时长</label><input type="range" id="hotResponseMs" min="0" max="5000" step="500"><b id="hotResponseMsV"></b></div>
     <div class="sl"><label>光晕透明度</label><input type="range" id="hintAlpha" min="0" max="60" step="1"><b id="hintAlphaV"></b></div>
     <div class="sl"><label>热区 X（距侧边）</label><input type="range" id="hotX" min="-10" max="160" step="1"><b id="hotXV"></b></div>
     <div class="sl"><label>热区 Y（0=贴底）</label><input type="range" id="hotY" min="0" max="160" step="1"><b id="hotYV"></b></div>
@@ -364,7 +372,7 @@
     <input type="range" id="winW" min="25" max="95" step="1"><b id="winWV"></b>
     <input type="range" id="winH" min="20" max="90" step="1"><b id="winHV"></b>
     <input type="range" id="winMarginX" min="0" max="40" step="1"><b id="winMarginXV"></b>
-    <input type="range" id="winMarginY" min="0" max="100" step="2"><b id="winMarginYV"></b>
+    <input type="range" id="winMarginY" min="0" max="170" step="2"><b id="winMarginYV"></b>
   </div>
 
   <div class="card page" data-tab="letter">
@@ -426,7 +434,7 @@
     <div class="hint" style="margin-top:8px">首次使用请在 KernelSU 管理器里给「SSQ小窗」授予 root，否则无法把小窗坐标和形态应用到系统窗口。</div>
   </div>
 
-  <div class="footer">SSQ小窗 v1.16 · 作者 声声柒</div>
+  <div class="footer">SSQ小窗 v1.20 · 作者 声声柒</div>
 </div>
 
 <div id="appPicker" class="modal hidden" role="dialog" aria-modal="true" aria-label="选择要加入扇形的软件">
@@ -448,9 +456,9 @@
   var WEBUI_SH = '/data/adb/modules/flymewin/webui.sh';
   var state = {
     triggerLeft:true, triggerRight:true, hotSize:64, hotW:64, hotH:64, hotStyle:'circle', hotHidden:false, hotX:4, hotY:0, hotColor:'#FFFFFF', hotImage:'',
-    activation:24, hotResponseMs:500, hintAlpha:0.16,
+    activation:24, hotResponseMs:500, hotResponseEnabled:true, hintAlpha:0.16,
     diagAction:'fan', upAction:'letters', launchAnim:'beam', haptic:true, hapticStrength:128, gameBlock:false, tripleTap:true, animScale:1,
-    winW:62, winH:45, winMarginX:8, winMarginY:8,
+    winW:55, winH:40, winMarginX:32, winMarginY:120,
     fanRadius:180,
     letterX:0, letterY:12, letterW:44, letterH:70, letterSize:20, letterSpacing:2, letterWeight:500, letterFont:'sans-serif',
     letterBgColor:'#1A1E28', letterBgAlpha:84, letterBgImage:'', letterColor:'#FFFFFF', letterAutoContrast:true,
@@ -505,13 +513,16 @@
     c.hotX = num(o.hotX, num(o.inset, 4)); c.hotY = Math.max(0, num(o.hotY, 0));
     c.hotColor = /^#[0-9a-fA-F]{6}$/.test(String(o.hotColor||'')) ? String(o.hotColor) : '#FFFFFF';
     c.hotImage = typeof o.hotImage === 'string' ? o.hotImage : '';
-    c.activation = num(o.activation, 24); c.hotResponseMs = num(o.hotResponseMs, 500);
+    c.activation = num(o.activation, 24); c.hotResponseMs = num(o.hotResponseMs, 500); c.hotResponseEnabled = o.hotResponseEnabled !== false;
     c.hintAlpha = num(o.hintAlpha, 0.16); c.animScale = num(o.animScale, 1);
     c.diagAction = o.diagAction || 'fan'; c.upAction = o.upAction || 'letters';
     c.launchAnim = ['beam','ripple','flash','none'].indexOf(String(o.launchAnim||'')) >= 0 ? String(o.launchAnim) : 'beam';
     c.haptic = o.haptic !== false; c.hapticStrength = num(o.hapticStrength, 128); c.gameBlock = !!o.gameBlock; c.tripleTap = o.tripleTap !== false; c.autoStart = o.autoStart !== false;
-    c.winW = num(o.winW, 62); c.winH = num(o.winH, 45);
-    c.winMarginX = num(o.winMarginX, 8); c.winMarginY = num(o.winMarginY, 8);
+    c.winW = num(o.winW, 55); c.winH = num(o.winH, 40);
+    c.winMarginX = num(o.winMarginX, 32); c.winMarginY = num(o.winMarginY, 120);
+    if (c.winW === 62 && c.winH === 45 && c.winMarginX === 8 && c.winMarginY === 8) {
+      c.winW = 55; c.winH = 40; c.winMarginX = 32; c.winMarginY = 120;
+    }
     c.letterX = num(o.letterX, 0); if (c.letterX <= 6) c.letterX = 0; c.letterY = num(o.letterY, 12);
     c.letterW = num(o.letterW, 44); c.letterH = num(o.letterH, 70);
     c.letterSize = num(o.letterSize, 20); c.letterSpacing = num(o.letterSpacing, 2); c.letterWeight = num(o.letterWeight, 500);
@@ -607,7 +618,7 @@
     $('hotW').value = state.hotW; $('hotH').value = state.hotH;
     $('hotStyle').value = state.hotStyle; $('hotHidden').checked = state.hotHidden;
     syncHotStyleFields();
-    $('activation').value = state.activation; $('hotResponseMs').value = state.hotResponseMs; $('hintAlpha').value = Math.round(state.hintAlpha * 100);
+    $('activation').value = state.activation; $('hotResponseMs').value = state.hotResponseMs; $('hotResponseEnabled').checked = state.hotResponseEnabled; $('hintAlpha').value = Math.round(state.hintAlpha * 100);
     $('hotX').value = state.hotX; $('hotY').value = state.hotY; $('hotColor').value = state.hotColor;
     syncHotImagePreview();
     $('diagAction').value = state.diagAction; $('upAction').value = state.upAction; $('launchAnim').value = state.launchAnim;
@@ -663,14 +674,14 @@
       hotSize: num($('hotSize').value, 64),
       hotW: num($('hotW').value, 64), hotH: num($('hotH').value, 64),
       hotStyle: $('hotStyle').value, hotHidden: $('hotHidden').checked,
-      activation: num($('activation').value, 24), hotResponseMs: num($('hotResponseMs').value, 500),
+      activation: num($('activation').value, 24), hotResponseMs: num($('hotResponseMs').value, 500), hotResponseEnabled: $('hotResponseEnabled').checked,
       hintAlpha: num($('hintAlpha').value, 16) / 100,
       hotX: num($('hotX').value, 4), hotY: num($('hotY').value, 0), hotColor: $('hotColor').value,
       hotImage: state.hotImage || '',
       diagAction: $('diagAction').value, upAction: $('upAction').value, launchAnim: $('launchAnim').value,
       haptic: $('haptic').checked, hapticStrength: num($('hapticStrength').value, 128), gameBlock: $('gameBlock').checked, tripleTap: $('tripleTap').checked, animScale: num($('animScale').value, 100) / 100,
-      winW: num($('winW').value, 62), winH: num($('winH').value, 45),
-      winMarginX: num($('winMarginX').value, 8), winMarginY: num($('winMarginY').value, 8),
+      winW: num($('winW').value, 55), winH: num($('winH').value, 40),
+      winMarginX: num($('winMarginX').value, 32), winMarginY: num($('winMarginY').value, 120),
       letterX: num($('letterX').value, 6), letterY: num($('letterY').value, 12),
       letterW: num($('letterW').value, 44), letterH: num($('letterH').value, 70),
       letterSize: num($('letterSize').value, 20), letterSpacing: num($('letterSpacing').value, 2), letterWeight: num($('letterWeight').value, 500), letterFont: $('letterFont').value,

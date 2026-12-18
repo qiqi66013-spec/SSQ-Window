@@ -34,6 +34,7 @@ public final class Config {
     public String hotColor = "#FFFFFF";
     public float activation = 24f;   // dp swipe distance before a gesture starts
     public int hotResponseMs = 500; // hold/swipe time required before the hot zone reacts
+    public boolean hotResponseEnabled = true; // enable/disable the response delay
     public String launchAnim = "beam"; // none / beam / ripple / flash
     public float hintAlpha = 0.16f;  // corner glow
     public int diagAction = ACTION_FAN;
@@ -44,10 +45,10 @@ public final class Config {
     public boolean gameBlock = false; // disable hot zone while a game is in the foreground
     public boolean tripleTap = true;  // triple tap on the hot zone toggles gestures
     public float animScale = 1f;
-    public float winW = 62f;         // percent of screen width
-    public float winH = 45f;         // percent of screen height
-    public float winMarginX = 8f;    // dp
-    public float winMarginY = 8f;    // dp
+    public float winW = 55f;         // percent of screen width
+    public float winH = 40f;         // percent of screen height
+    public float winMarginX = 32f;   // dp
+    public float winMarginY = 120f;  // dp
     public float letterX = 0f;       // dp from the active side (0 = flush with screen edge)
     public float letterY = 12f;      // percent of screen height (top of the rail)
     public float letterSize = 20f;   // sp
@@ -111,7 +112,8 @@ public final class Config {
             c.hotY = clamp(o.optDouble("hotY", 0), 0f, 300f);
             c.hotColor = normalizeColor(o.optString("hotColor", c.hotColor));
             c.activation = clamp(o.optDouble("activation", c.activation), 10f, 80f);
-            c.hotResponseMs = (int) clamp(o.optInt("hotResponseMs", c.hotResponseMs), 500f, 5000f);
+            c.hotResponseMs = (int) clamp(o.optInt("hotResponseMs", c.hotResponseMs), 0f, 5000f);
+            c.hotResponseEnabled = o.optBoolean("hotResponseEnabled", true);
             c.launchAnim = animOf(o.optString("launchAnim", c.launchAnim));
             c.hintAlpha = clamp(o.optDouble("hintAlpha", c.hintAlpha), 0f, 0.6f);
             c.diagAction = actionOf(o.optString("diagAction", "fan"));
@@ -124,8 +126,17 @@ public final class Config {
             c.animScale = clamp(o.optDouble("animScale", c.animScale), 0.4f, 2f);
             c.winW = clamp(o.optDouble("winW", c.winW), 25f, 95f);
             c.winH = clamp(o.optDouble("winH", c.winH), 20f, 90f);
-            c.winMarginX = clamp(o.optDouble("winMarginX", c.winMarginX), 0f, 80f);
-            c.winMarginY = clamp(o.optDouble("winMarginY", c.winMarginY), 0f, 120f);
+            c.winMarginX = clamp(o.optDouble("winMarginX", c.winMarginX), 0f, 100f);
+            c.winMarginY = clamp(o.optDouble("winMarginY", c.winMarginY), 0f, 170f);
+            // Migrate the old default geometry once so existing configs get the new
+            // lower-right, taller window shown in the reference screenshot.
+            if (Math.abs(c.winW - 62f) < 0.01f && Math.abs(c.winH - 45f) < 0.01f
+                    && Math.abs(c.winMarginX - 8f) < 0.01f && Math.abs(c.winMarginY - 8f) < 0.01f) {
+                c.winW = 55f;
+                c.winH = 40f;
+                c.winMarginX = 32f;
+                c.winMarginY = 120f;
+            }
             c.letterX = clamp(o.optDouble("letterX", c.letterX), 0f, 80f);
             if (c.letterX <= 6f) c.letterX = 0f; // keep the rail/blue highlight on the screen edge
             c.letterY = clamp(o.optDouble("letterY", c.letterY), 0f, 86f);
@@ -210,6 +221,7 @@ public final class Config {
             o.put("hotColor", hotColor);
             o.put("activation", activation);
             o.put("hotResponseMs", hotResponseMs);
+            o.put("hotResponseEnabled", hotResponseEnabled);
             o.put("launchAnim", launchAnim);
             o.put("hintAlpha", hintAlpha);
             o.put("diagAction", actionName(diagAction));
