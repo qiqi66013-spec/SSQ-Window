@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/KernelSU-Modules/tools/main/schemas/module.schema.json
+schemaVersion: 1
+id: flymewin
+name: SSQ小窗
+summary: 仿 Flyme 的角落小窗模块：斜滑扇形预设、上滑字母条、系统小窗、多窗、热区自定义与游戏屏蔽。
+description: README.md
+license: GPL-3.0-only
+homepage: https://qiqi66013-spec.github.io/ClickFloat/
+support: https://github.com/qiqi66013-spec/SSQ-Window/issues
+tags: [kernelsu, module, floating-window, launcher]
+authors:
+  - name: 声声柒
+    url: https://github.com/qiqi66013-spec
