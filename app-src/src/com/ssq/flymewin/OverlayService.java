@@ -467,10 +467,13 @@ public final class OverlayService extends Service implements CornerView.Listener
             @Override
             public void run() {
                 try {
-                    Thread.sleep(40);
+                    Thread.sleep(70);
                 } catch (InterruptedException ignored) {
                 }
-                Shell.exec("input tap " + x + " " + y, 2000);
+                Shell.Result r = Shell.appProcess(OverlayService.this, "tap " + x + " " + y, 1800);
+                if (!r.ok() || !r.out.contains("OK tap")) {
+                    Shell.exec("input tap " + x + " " + y, 2000);
+                }
                 main.postDelayed(new Runnable() {
                     @Override
                     public void run() {

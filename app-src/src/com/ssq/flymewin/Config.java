@@ -51,6 +51,7 @@ public final class Config {
     public float letterSize = 20f;   // sp
     public float letterSpacing = 2f; // dp
     public int letterWeight = 500;   // font weight 100..900
+    public String letterFont = "sans-serif"; // Android typeface family
     public float letterW = 44f;      // dp, 0 = auto
     public float letterH = 70f;      // percent of screen height, 0 = auto
     public String letterBgColor = "#1A1E28";
@@ -127,6 +128,7 @@ public final class Config {
             c.letterSize = clamp(o.optDouble("letterSize", c.letterSize), 10f, 40f);
             c.letterSpacing = clamp(o.optDouble("letterSpacing", c.letterSpacing), 0f, 16f);
             c.letterWeight = (int) clamp(o.optInt("letterWeight", c.letterWeight), 100f, 900f);
+            c.letterFont = fontOf(o.optString("letterFont", c.letterFont));
             c.letterW = clamp(o.optDouble("letterW", c.letterW), 0f, 160f);
             c.letterH = clamp(o.optDouble("letterH", c.letterH), 10f, 95f);
             c.letterBgColor = normalizeColor(o.optString("letterBgColor", c.letterBgColor));
@@ -221,6 +223,7 @@ public final class Config {
             o.put("letterSize", letterSize);
             o.put("letterSpacing", letterSpacing);
             o.put("letterWeight", letterWeight);
+            o.put("letterFont", letterFont);
             o.put("letterW", letterW);
             o.put("letterH", letterH);
             o.put("letterBgColor", letterBgColor);
@@ -249,6 +252,17 @@ public final class Config {
         } catch (Throwable ignored) {
         }
         return o;
+    }
+
+    public static String fontOf(String s) {
+        if (s == null) return "sans-serif";
+        String v = s.trim();
+        String[] allowed = {"sans-serif", "sans-serif-light", "sans-serif-condensed", "sans-serif-medium",
+                "sans-serif-black", "serif", "monospace", "cursive"};
+        for (String a : allowed) {
+            if (a.equals(v)) return v;
+        }
+        return "sans-serif";
     }
 
     public static String styleOf(String s) {

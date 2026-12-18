@@ -277,7 +277,7 @@ public final class CornerView extends View {
                             tapCount = 0;
                             listener.onTripleTap(corner);
                         } else {
-                            tapHandler.postDelayed(resolveTap, 340);
+                            tapHandler.postDelayed(resolveTap, 280);
                         }
                     } else {
                         listener.onTap(corner, rawX, rawY);

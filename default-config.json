@@ -71,5 +71,6 @@
   "hapticStrength": 128,
   "gameBlock": false,
   "letterWeight": 500,
-  "tripleTap": true
+  "tripleTap": true,
+  "letterFont": "sans-serif"
 }

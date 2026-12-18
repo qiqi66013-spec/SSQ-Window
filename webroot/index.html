@@ -238,6 +238,18 @@
     <div class="sl"><label>字母条高度</label><input type="range" id="letterH" min="15" max="95" step="1"><b id="letterHV"></b></div>
     <div class="sl"><label>字母大小</label><input type="range" id="letterSize" min="10" max="36" step="1"><b id="letterSizeV"></b></div>
     <div class="sl"><label>字母粗细</label><input type="range" id="letterWeight" min="100" max="900" step="100"><b id="letterWeightV"></b></div>
+    <label class="field" style="margin:6px 0">字母字体
+      <select id="letterFont">
+        <option value="sans-serif">默认无衬线</option>
+        <option value="sans-serif-light">细体</option>
+        <option value="sans-serif-medium">中等粗细</option>
+        <option value="sans-serif-black">粗黑体</option>
+        <option value="sans-serif-condensed">窄体</option>
+        <option value="serif">衬线体</option>
+        <option value="monospace">等宽体</option>
+        <option value="cursive">手写体</option>
+      </select>
+    </label>
     <div class="sl"><label>字母间距</label><input type="range" id="letterSpacing" min="0" max="14" step="1"><b id="letterSpacingV"></b></div>
     <div class="fold collapsed"><button class="fold-title" type="button">▸ 字母条背景与字母颜色（颜色 / 图片 / 透明 / 自动对比）</button>
     <div class="row wrap">
@@ -280,7 +292,7 @@
     <div class="hint" style="margin-top:8px">首次使用请在 KernelSU 管理器里给「SSQ小窗」授予 root，否则无法把小窗坐标和形态应用到系统窗口。</div>
   </div>
 
-  <div class="footer">SSQ小窗 v1.10 · 作者 声声柒</div>
+  <div class="footer">SSQ小窗 v1.11 · 作者 声声柒</div>
 </div>
 
 <div id="appPicker" class="modal hidden" role="dialog" aria-modal="true" aria-label="选择要加入扇形的软件">
@@ -306,7 +318,7 @@
     diagAction:'fan', upAction:'letters', haptic:true, hapticStrength:128, gameBlock:false, tripleTap:true, animScale:1,
     winW:62, winH:45, winMarginX:8, winMarginY:8,
     fanRadius:180,
-    letterX:0, letterY:12, letterW:44, letterH:70, letterSize:20, letterSpacing:2, letterWeight:500,
+    letterX:0, letterY:12, letterW:44, letterH:70, letterSize:20, letterSpacing:2, letterWeight:500, letterFont:'sans-serif',
     letterBgColor:'#1A1E28', letterBgAlpha:84, letterBgImage:'', letterColor:'#FFFFFF', letterAutoContrast:true,
     autoStart:true, presets:[]
   };
@@ -368,6 +380,7 @@
     c.letterX = num(o.letterX, 0); if (c.letterX <= 6) c.letterX = 0; c.letterY = num(o.letterY, 12);
     c.letterW = num(o.letterW, 44); c.letterH = num(o.letterH, 70);
     c.letterSize = num(o.letterSize, 20); c.letterSpacing = num(o.letterSpacing, 2); c.letterWeight = num(o.letterWeight, 500);
+    c.letterFont = ['sans-serif','sans-serif-light','sans-serif-medium','sans-serif-black','sans-serif-condensed','serif','monospace','cursive'].indexOf(String(o.letterFont||'')) >= 0 ? String(o.letterFont) : 'sans-serif';
     c.fanRadius = num(o.fanRadius, 180);
     c.letterBgColor = /^#[0-9a-fA-F]{6}$/.test(String(o.letterBgColor||'')) ? String(o.letterBgColor) : '#1A1E28';
     c.letterBgAlpha = num(o.letterBgAlpha, 84);
@@ -469,7 +482,7 @@
     $('winMarginX').value = state.winMarginX; $('winMarginY').value = state.winMarginY;
     $('letterX').value = state.letterX; $('letterY').value = state.letterY;
     $('letterW').value = state.letterW; $('letterH').value = state.letterH;
-    $('letterSize').value = state.letterSize; $('letterSpacing').value = state.letterSpacing; $('letterWeight').value = state.letterWeight;
+    $('letterSize').value = state.letterSize; $('letterSpacing').value = state.letterSpacing; $('letterWeight').value = state.letterWeight; $('letterFont').value = state.letterFont;
     $('fanRadius').value = state.fanRadius;
     $('letterBgColor').value = state.letterBgColor;
     $('letterBgAlpha').value = state.letterBgAlpha;
@@ -524,7 +537,7 @@
       winMarginX: num($('winMarginX').value, 8), winMarginY: num($('winMarginY').value, 8),
       letterX: num($('letterX').value, 6), letterY: num($('letterY').value, 12),
       letterW: num($('letterW').value, 44), letterH: num($('letterH').value, 70),
-      letterSize: num($('letterSize').value, 20), letterSpacing: num($('letterSpacing').value, 2), letterWeight: num($('letterWeight').value, 500),
+      letterSize: num($('letterSize').value, 20), letterSpacing: num($('letterSpacing').value, 2), letterWeight: num($('letterWeight').value, 500), letterFont: $('letterFont').value,
       fanRadius: num($('fanRadius').value, 180),
       letterBgColor: $('letterBgColor').value,
       letterBgAlpha: $('letterTransparent').checked ? 0 : num($('letterBgAlpha').value, 84),

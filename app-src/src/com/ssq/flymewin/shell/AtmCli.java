@@ -4,6 +4,8 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.view.InputDevice;
+import android.view.MotionEvent;
 
 import java.lang.reflect.Method;
 
@@ -93,6 +95,13 @@ public final class AtmCli {
             resizeTask(atm, taskId, rect);
             return "OK resize task=" + taskId + " rect=" + a[2];
         }
+        if ("tap".equals(op)) {
+            if (a.length < 3) return "ERR tap needs x y";
+            int x = Integer.parseInt(a[1]);
+            int y = Integer.parseInt(a[2]);
+            if (!injectTap(x, y)) return "ERR tap failed";
+            return "OK tap " + x + "," + y;
+        }
         if ("refocus".equals(op)) {
             if (a.length < 2) return "ERR refocus needs taskId";
             int taskId = Integer.parseInt(a[1]);
@@ -107,6 +116,31 @@ public final class AtmCli {
             return ok ? "OK refocus task=" + taskId : "ERR refocus failed";
         }
         return "ERR unknown op " + op;
+    }
+
+    private static boolean injectTap(int x, int y) {
+        try {
+            Class<?> imCls = Class.forName("android.hardware.input.InputManager");
+            Method getInstance = imCls.getDeclaredMethod("getInstance");
+            getInstance.setAccessible(true);
+            Object im = getInstance.invoke(null);
+            if (im == null) return false;
+            long now = android.os.SystemClock.uptimeMillis();
+            MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0);
+            MotionEvent up = MotionEvent.obtain(now, now + 60, MotionEvent.ACTION_UP, x, y, 0);
+            down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            Method inject = imCls.getDeclaredMethod("injectInputEvent",
+                    Class.forName("android.view.InputEvent"), int.class);
+            inject.setAccessible(true);
+            inject.invoke(im, down, 0);
+            inject.invoke(im, up, 0);
+            down.recycle();
+            up.recycle();
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private static Rect parseRect(String s) {

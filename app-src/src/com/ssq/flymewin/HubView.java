@@ -888,10 +888,11 @@ public final class HubView extends View {
     private void drawRail(Canvas canvas, float alpha) {
         if (slots.isEmpty()) return;
         int weight = Math.max(100, Math.min(900, config.letterWeight));
+        String family = Config.fontOf(config.letterFont);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            text.setTypeface(Typeface.create("sans-serif", weight));
+            text.setTypeface(Typeface.create(family, weight));
         } else {
-            text.setTypeface(Typeface.create("sans-serif", weight >= 600 ? Typeface.BOLD : Typeface.NORMAL));
+            text.setTypeface(Typeface.create(family, weight >= 600 ? Typeface.BOLD : Typeface.NORMAL));
         }
         float a = Math.max(0f, Math.min(1f, anim));
         float pad = 5f * density;
