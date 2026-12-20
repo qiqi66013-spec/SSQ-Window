@@ -72,6 +72,15 @@ grant_perms() {
     settings put secure force_resizable_activities 1 >/dev/null 2>&1
 }
 
+install_apk() {
+    [ -f "$APK" ] || return 1
+    if pm install -r "$APK" >/dev/null 2>&1; then return 0; fi
+    if pm install -r -d "$APK" >/dev/null 2>&1; then return 0; fi
+    # Signature changed between builds: keep the module config JSON, reinstall cleanly.
+    pm uninstall "$PKG" >/dev/null 2>&1
+    pm install "$APK" >/dev/null 2>&1
+}
+
 ensure_config() {
     if [ ! -s "$CFG" ] && [ -s "$DEFAULT" ]; then
         cp "$DEFAULT" "$CFG" 2>/dev/null
@@ -123,7 +132,7 @@ cmd_apply() {
 
 cmd_install_app() {
     if [ ! -f "$APK" ]; then echo "apk_missing"; return 1; fi
-    pm install -r "$APK" >/dev/null 2>&1 || pm install -r -d "$APK" >/dev/null 2>&1
+    install_apk
     if is_installed; then
         grant_perms
         echo "ok"
@@ -144,7 +153,7 @@ cmd_boot() {
     if [ ! -s "$CFG" ]; then exit 0; fi
     if ! grep -q '"autoStart"[[:space:]]*:[[:space:]]*true' "$CFG"; then exit 0; fi
     if ! is_installed; then
-        [ -f "$APK" ] && pm install -r "$APK" >/dev/null 2>&1
+        install_apk
     fi
     if ! is_installed; then exit 0; fi
     grant_perms

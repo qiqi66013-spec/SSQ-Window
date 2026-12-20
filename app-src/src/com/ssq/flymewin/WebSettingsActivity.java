@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Base64;
+import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -33,7 +34,8 @@ public final class WebSettingsActivity extends Activity {
             s.setDomStorageEnabled(true);
             s.setAllowFileAccess(true);
             s.setAllowContentAccess(true);
-            web.setBackgroundColor(0xFFFFFFFF);
+            web.setBackgroundColor(0xFF101828);
+            web.setOverScrollMode(View.OVER_SCROLL_NEVER);
             web.setWebViewClient(new WebViewClient() {
                 @Override
                 public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) {

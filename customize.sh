@@ -18,10 +18,18 @@ if [ ! -s "$DATA/config.json" ] && [ -s "$MODPATH/default-config.json" ]; then
     chmod 600 "$DATA/config.json"
 fi
 
-ui_print "SSQ小窗 v1.20"
+ui_print "SSQ小窗 v1.21"
 ui_print "正在安装角落小窗组件…"
+install_apk() {
+    [ -f "$APK" ] || return 1
+    pm install -r "$APK" >/dev/null 2>&1 && return 0
+    pm install -r -d "$APK" >/dev/null 2>&1 && return 0
+    pm uninstall "$PKG" >/dev/null 2>&1
+    pm install "$APK" >/dev/null 2>&1
+}
+
 if [ -f "$APK" ]; then
-    if pm install -r "$APK" >/dev/null 2>&1; then
+    if install_apk; then
         ui_print "组件已安装"
         appops set "$PKG" SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1
     appops set "$PKG" GET_USAGE_STATS allow >/dev/null 2>&1

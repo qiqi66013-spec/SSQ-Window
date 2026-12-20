@@ -75,5 +75,12 @@
   "letterFont": "sans-serif",
   "hotResponseMs": 500,
   "launchAnim": "beam",
-  "hotResponseEnabled": true
+  "hotResponseEnabled": true,
+  "summonBlur": 22,
+  "summonOpacity": 62,
+  "hubOpacity": 100,
+  "panelOpacity": 96,
+  "fontScale": 1.0,
+  "dragSpring": 65,
+  "hotPressAnim": true
 }

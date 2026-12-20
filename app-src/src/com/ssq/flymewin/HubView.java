@@ -58,6 +58,7 @@ public final class HubView extends View {
 
     private static final class Slot {
         char label;
+        String text;
         float x;
         float y;
         float w;
@@ -104,6 +105,15 @@ public final class HubView extends View {
     private float railH;
     private float cellH;
     private float letterSizePx;
+    private Typeface letterTypeface;
+    private String letterTypefaceFamily = "";
+    private int letterTypefaceWeight = -1;
+    private final Typeface uiTypeface = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    private final Paint fingerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private float dragStartFingerX;
+    private float dragStartFingerY;
+    private float dragLagX;
+    private float dragLagY;
 
     private String panelLetter = "";
     private List<AppRepo.App> panelApps = new ArrayList<>();
@@ -111,6 +121,8 @@ public final class HubView extends View {
     private float rowH;
     private float panelMaxScroll;
     private float panelScroll;
+    private float panelOverscroll;
+    private ValueAnimator scrollSpringAnim;
     private boolean panelScrolling;
     private int pressedRow = -1;
     private int pressedSmall = -1;
@@ -148,7 +160,7 @@ public final class HubView extends View {
         this.listener = listener;
         this.density = context.getResources().getDisplayMetrics().density;
         this.scaledDensity = context.getResources().getDisplayMetrics().scaledDensity;
-        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        text.setTypeface(uiTypeface);
         setBackgroundColor(Color.TRANSPARENT);
         setFocusable(false);
         setClickable(false);
@@ -209,6 +221,11 @@ public final class HubView extends View {
         buildFan();
         fingerX = fx;
         fingerY = fy;
+        dragStartFingerX = fx;
+        dragStartFingerY = fy;
+        dragLagX = 0f;
+        dragLagY = 0f;
+        panelOverscroll = 0f;
         selectedFan = selectFan(fx, fy);
         selectPulse = 0f;
         haptic();
@@ -222,6 +239,11 @@ public final class HubView extends View {
         buildRail();
         fingerX = fx;
         fingerY = fy;
+        dragStartFingerX = fx;
+        dragStartFingerY = fy;
+        dragLagX = 0f;
+        dragLagY = 0f;
+        panelOverscroll = 0f;
         int idx = letterAt(fx, fy);
         selectedLetter = idx >= 0 ? idx : -1;
         pressedRow = -1;
@@ -240,6 +262,8 @@ public final class HubView extends View {
         stopAnim();
         this.corner = corner;
         this.mode = MODE_FAN_TOUCH;
+        dragLagX = 0f;
+        dragLagY = 0f;
         buildFan();
         selectedFan = -1;
         pressedFan = -1;
@@ -250,6 +274,8 @@ public final class HubView extends View {
         stopAnim();
         this.corner = corner;
         this.mode = MODE_LETTER_RAIL;
+        dragLagX = 0f;
+        dragLagY = 0f;
         buildRail();
         selectedLetter = initial == null ? -1 : LETTERS.indexOf(initial);
         pressedLetter = -1;
@@ -266,10 +292,15 @@ public final class HubView extends View {
     }
 
     public void showPanel(String letter) {
+        if (scrollSpringAnim != null) {
+            scrollSpringAnim.cancel();
+            scrollSpringAnim = null;
+        }
         this.mode = MODE_APP_PANEL;
         this.panelLetter = letter == null ? "" : letter;
         this.selectedLetter = LETTERS.indexOf(panelLetter);
         this.panelScroll = 0f;
+        this.panelOverscroll = 0f;
         this.panelScrolling = false;
         this.pressedRow = -1;
         this.pressedSmall = -1;
@@ -295,6 +326,10 @@ public final class HubView extends View {
     public void dragMove(float fx, float fy) {
         fingerX = fx;
         fingerY = fy;
+        float spring = config == null ? 0.65f : Math.max(0f, Math.min(1f, config.dragSpring / 100f));
+        float maxLag = (2f + 10f * spring) * density;
+        dragLagX = clampF((fx - dragStartFingerX) * 0.055f * spring, -maxLag, maxLag);
+        dragLagY = clampF((fy - dragStartFingerY) * 0.055f * spring, -maxLag, maxLag);
         if (mode == MODE_FAN_DRAG) {
             int sel = selectFan(fx, fy);
             if (sel != selectedFan) {
@@ -333,7 +368,16 @@ public final class HubView extends View {
                     pressedRow = row;
                     int maxFirst = Math.max(0, total - panelVisibleRows);
                     int first = Math.max(0, Math.min(maxFirst, row - panelVisibleRows / 2));
-                    panelScroll = Math.max(0f, Math.min(panelMaxScroll, first * rowH));
+                    float targetScroll = Math.max(0f, Math.min(panelMaxScroll, first * rowH));
+                    int oldFirst = Math.max(0, (int) (panelScroll / Math.max(1f, rowH)));
+                    int nextFirst = Math.max(0, (int) (targetScroll / Math.max(1f, rowH)));
+                    if (nextFirst != oldFirst) {
+                        float dir = nextFirst > oldFirst ? 1f : -1f;
+                        float sp = Math.max(0f, Math.min(1f, config.dragSpring / 100f));
+                        panelOverscroll = dir * 5f * sp * density;
+                        springPanelOverscroll(160L);
+                    }
+                    panelScroll = targetScroll;
                     pressedSmall = inSmallButtonZone(fx) ? row : -1;
                 }
             } else {
@@ -376,7 +420,14 @@ public final class HubView extends View {
         stopAnim();
         if (panelAnimator != null) panelAnimator.cancel();
         if (pulseAnim != null) pulseAnim.cancel();
+        if (scrollSpringAnim != null) {
+            scrollSpringAnim.cancel();
+            scrollSpringAnim = null;
+        }
         selectPulse = 0f;
+        dragLagX = 0f;
+        dragLagY = 0f;
+        panelOverscroll = 0f;
         mode = MODE_NONE;
         selectedFan = -1;
         selectedLetter = -1;
@@ -474,7 +525,8 @@ public final class HubView extends View {
             height = Math.min(Math.max(height, 80f * density), maxHeight);
         }
         cellH = height / n;
-        letterSizePx = Math.min(config.letterSize * scaledDensity, cellH * 0.78f);
+        float fontMul = config == null ? 1f : Math.max(0.75f, Math.min(1.5f, config.fontScale));
+        letterSizePx = Math.min(config.letterSize * fontMul * scaledDensity, cellH * 0.78f);
         railW = config.letterW > 0f ? config.letterW * density
                 : Math.max(letterSizePx * 1.9f, 40f * density);
         railX = corner == 0 ? config.letterX * density : W - config.letterX * density - railW;
@@ -485,6 +537,7 @@ public final class HubView extends View {
         for (int i = 0; i < n; i++) {
             Slot s = new Slot();
             s.label = LETTERS.charAt(i);
+            s.text = String.valueOf(s.label);
             s.x = railX;
             s.y = railY + i * cellH;
             s.w = railW;
@@ -631,11 +684,62 @@ public final class HubView extends View {
         }
     }
 
+    private static float clampF(float v, float lo, float hi) {
+        if (Float.isNaN(v)) return lo;
+        return Math.max(lo, Math.min(hi, v));
+    }
+
+    private Typeface letterTypeface() {
+        int weight = Math.max(100, Math.min(900, config == null ? 500 : config.letterWeight));
+        String family = config == null ? "sans-serif" : Config.fontOf(config.letterFont);
+        if (letterTypeface == null || weight != letterTypefaceWeight || !family.equals(letterTypefaceFamily)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                letterTypeface = Typeface.create(family, weight);
+            } else {
+                letterTypeface = Typeface.create(family, weight >= 600 ? Typeface.BOLD : Typeface.NORMAL);
+            }
+            letterTypefaceWeight = weight;
+            letterTypefaceFamily = family;
+        }
+        return letterTypeface;
+    }
+
+    private float sp(float base) {
+        float mul = config == null ? 1f : Math.max(0.75f, Math.min(1.5f, config.fontScale));
+        return base * mul * scaledDensity;
+    }
+
+    private float controlOpacity() {
+        return config == null ? 1f : Math.max(0.2f, Math.min(1f, config.hubOpacity / 100f));
+    }
+
+    private float cardOpacity() {
+        return config == null ? 0.96f : Math.max(0.2f, Math.min(1f, config.panelOpacity / 100f));
+    }
+
+    private void springPanelOverscroll(long duration) {
+        float start = panelOverscroll;
+        if (Math.abs(start) < 0.01f) return;
+        if (scrollSpringAnim != null) scrollSpringAnim.cancel();
+        scrollSpringAnim = ValueAnimator.ofFloat(start, 0f);
+        scrollSpringAnim.setDuration(Math.max(90, (long) (duration * Math.max(0.4f, config.animScale))));
+        scrollSpringAnim.setInterpolator(new OvershootInterpolator(2.2f));
+        scrollSpringAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator animation) {
+                panelOverscroll = (Float) animation.getAnimatedValue();
+                postInvalidateOnAnimation();
+            }
+        });
+        scrollSpringAnim.start();
+    }
+
     private void pulse() {
         if (pulseAnim != null) pulseAnim.cancel();
-        selectPulse = 1f;
-        pulseAnim = ValueAnimator.ofFloat(1f, 0f);
-        pulseAnim.setDuration(Math.max(60, (long) (150 * config.animScale)));
+        selectPulse = 0f;
+        pulseAnim = ValueAnimator.ofFloat(0f, 1f);
+        pulseAnim.setDuration(Math.max(90, (long) (230 * config.animScale)));
+        pulseAnim.setInterpolator(new OvershootInterpolator(2.4f));
         pulseAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
             @Override
             public void onAnimationUpdate(ValueAnimator animation) {
@@ -671,6 +775,11 @@ public final class HubView extends View {
                     return true;
                 }
                 if (mode == MODE_APP_PANEL) {
+                    if (scrollSpringAnim != null) {
+                        scrollSpringAnim.cancel();
+                        scrollSpringAnim = null;
+                    }
+                    panelOverscroll = 0f;
                     pressedRow = panelRowAt(x, y);
                     pressedSmall = panelSmallButtonAt(x, y);
                     scrollStart = panelScroll;
@@ -699,7 +808,19 @@ public final class HubView extends View {
                     if (Math.abs(y - downY) > 8f * density) {
                         panelScrolling = true;
                         pressedSmall = -1;
-                        panelScroll = Math.max(0f, Math.min(panelMaxScroll, scrollStart + (downY - y)));
+                        float raw = scrollStart + (downY - y);
+                        float spring = Math.max(0f, Math.min(1f, config.dragSpring / 100f));
+                        float resist = 0.22f + 0.28f * spring;
+                        if (raw < 0f) {
+                            panelScroll = 0f;
+                            panelOverscroll = raw * resist;
+                        } else if (raw > panelMaxScroll) {
+                            panelScroll = panelMaxScroll;
+                            panelOverscroll = (raw - panelMaxScroll) * resist;
+                        } else {
+                            panelScroll = raw;
+                            panelOverscroll = 0f;
+                        }
                         invalidate();
                     }
                     return true;
@@ -734,6 +855,9 @@ public final class HubView extends View {
                     return true;
                 }
                 if (mode == MODE_APP_PANEL) {
+                    if (panelScrolling && Math.abs(panelOverscroll) > 0.01f) {
+                        springPanelOverscroll(260L);
+                    }
                     if (!panelScrolling) {
                         int row = panelRowAt(x, y);
                         if (row >= 0) {
@@ -758,6 +882,9 @@ public final class HubView extends View {
                 }
                 return true;
             case MotionEvent.ACTION_CANCEL:
+                if (mode == MODE_APP_PANEL && Math.abs(panelOverscroll) > 0.01f) {
+                    springPanelOverscroll(240L);
+                }
                 panelScrolling = false;
                 if (mode == MODE_FAN_TOUCH) pressedFan = -1;
                 if (mode == MODE_LETTER_RAIL) pressedLetter = -1;
@@ -816,10 +943,16 @@ public final class HubView extends View {
         super.onDraw(canvas);
         if (mode == MODE_NONE || W <= 0 || H <= 0) return;
         float alpha = Math.max(0f, Math.min(1f, anim));
-        boolean interactive = isInteractive();
-        float dim = interactive ? 0.34f : 0.30f;
+        float dimStrength = config == null ? 62f : Math.max(0f, Math.min(100f, config.summonOpacity));
+        float dim = dimStrength / 100f * 0.55f;
         fill.setColor(Color.argb(Math.round(dim * alpha * 255f), 0, 0, 0));
         canvas.drawRect(0, 0, W, H, fill);
+        boolean dragging = mode == MODE_FAN_DRAG || mode == MODE_LETTER_DRAG;
+        boolean shifted = dragging && (Math.abs(dragLagX) > 0.05f || Math.abs(dragLagY) > 0.05f);
+        if (shifted) {
+            canvas.save();
+            canvas.translate(dragLagX, dragLagY);
+        }
         if (mode == MODE_FAN_DRAG || mode == MODE_FAN_TOUCH) {
             drawFan(canvas, alpha);
         } else {
@@ -828,9 +961,23 @@ public final class HubView extends View {
                 drawPanel(canvas);
             }
         }
+        if (dragging) drawFingerHalo(canvas, alpha);
+        if (shifted) canvas.restore();
         if (effectActive || effectT > 0f) {
             drawLaunchEffect(canvas);
         }
+    }
+
+    private void drawFingerHalo(Canvas canvas, float alpha) {
+        float sp = config == null ? 0.65f : Math.max(0f, Math.min(1f, config.dragSpring / 100f));
+        if (sp <= 0.01f || alpha <= 0.01f) return;
+        fingerPaint.setStyle(Paint.Style.FILL);
+        fingerPaint.setColor(Color.argb(Math.round((0.08f + 0.06f * sp) * alpha * 255f), 130, 195, 255));
+        canvas.drawCircle(fingerX, fingerY, (24f + 10f * sp) * density, fingerPaint);
+        fingerPaint.setStyle(Paint.Style.STROKE);
+        fingerPaint.setStrokeWidth(1.5f * density);
+        fingerPaint.setColor(Color.argb(Math.round(0.45f * alpha * 255f), 220, 242, 255));
+        canvas.drawCircle(fingerX, fingerY, (11f + 4f * sp) * density, fingerPaint);
     }
 
     private void drawLaunchEffect(Canvas canvas) {
@@ -943,8 +1090,9 @@ public final class HubView extends View {
         stroke.setStrokeWidth(2f * density);
         stroke.setColor(Color.argb(Math.round(0.85f * a * 255f), 96, 182, 255));
         canvas.drawRoundRect(tmp, 18f * density, 18f * density, stroke);
-        text.setColor(Color.argb(Math.round(0.95f * a * 255f), 255, 255, 255));
-        text.setTextSize(13f * scaledDensity);
+        text.setTypeface(uiTypeface);
+        text.setColor(Color.argb(Math.round(0.95f * a * controlOpacity() * 255f), 255, 255, 255));
+        text.setTextSize(sp(13f));
         text.setTextAlign(Paint.Align.CENTER);
         text.setShadowLayer(4f * density, 0, 1f * density, 0x99000000);
         text.getFontMetrics(fm);
@@ -955,6 +1103,8 @@ public final class HubView extends View {
 
     private void drawFan(Canvas canvas, float alpha) {
         float rawAnim = anim;
+        float uiMul = controlOpacity();
+        float spring = Math.max(0f, Math.min(1f, config.dragSpring / 100f));
         boolean circleStyle = "circle".equals(config.hotStyle);
         float hw = (circleStyle ? config.hotSize : config.hotW) * density / 2f;
         float hh = (circleStyle ? config.hotSize : config.hotH) * density / 2f;
@@ -968,15 +1118,16 @@ public final class HubView extends View {
             boolean sel = i == selectedFan || (mode == MODE_FAN_TOUCH && i == pressedFan);
             float ia = Math.max(0f, rawAnim * 1.45f - i * 0.075f);
             float iaVis = Math.min(1f, ia);
-            float scale = (0.55f + 0.45f * iaVis) * (sel ? 1.13f + 0.14f * selectPulse : 1f);
+            float selectedScale = 1.07f + (0.08f + 0.08f * spring) * selectPulse;
+            float scale = (0.55f + 0.45f * iaVis) * (sel ? selectedScale : 1f);
             float radius = 23f * density * scale;
             float t = Math.max(0f, Math.min(1.02f, ia));
             float one = 1f - t;
             float cx = one * one * startX + 2f * one * t * ctrlX + t * t * it.cx;
             float cy = one * one * startY + 2f * one * t * ctrlY + t * t * it.cy;
-            float alphaF = Math.min(1f, ia);
+            float alphaF = Math.min(1f, ia) * uiMul;
             // Soft halo behind every fan icon; selected icon gets a little extra light.
-            int glowA = Math.round((sel ? 0.20f + 0.10f * selectPulse : 0.12f) * alphaF * 255f);
+            int glowA = Math.round((sel ? 0.20f + 0.12f * selectPulse : 0.12f) * alphaF * 255f);
             fanGlow.setColor(Color.argb(glowA, 130, 195, 255));
             canvas.drawCircle(cx, cy, radius * (sel ? 1.75f : 1.55f), fanGlow);
             fanGlow.setColor(Color.argb(Math.round(0.08f * alphaF * 255f), 255, 255, 255));
@@ -1004,14 +1155,8 @@ public final class HubView extends View {
 
     private void drawRail(Canvas canvas, float alpha) {
         if (slots.isEmpty()) return;
-        int weight = Math.max(100, Math.min(900, config.letterWeight));
-        String family = Config.fontOf(config.letterFont);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            text.setTypeface(Typeface.create(family, weight));
-        } else {
-            text.setTypeface(Typeface.create(family, weight >= 600 ? Typeface.BOLD : Typeface.NORMAL));
-        }
-        float a = Math.max(0f, Math.min(1f, anim));
+        text.setTypeface(letterTypeface());
+        float a = Math.max(0f, Math.min(1f, anim)) * controlOpacity();
         float pad = 5f * density;
         tmp.set(railX - pad, railY - pad, railX + railW + pad, railY + railH + pad);
         float bgAlpha = Math.max(0f, Math.min(1f, config.letterBgAlpha / 100f)) * a;
@@ -1065,16 +1210,16 @@ public final class HubView extends View {
             float size = letterSizePx * (sel ? 1.22f : 1f);
             text.setTextSize(size);
             if (sel) {
-                text.setColor(ACCENT);
+                text.setColor(Color.argb(Math.round(0.96f * a * 255f),
+                        Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
             } else {
                 text.setColor(Color.argb(Math.round(0.95f * a * 255f),
                         Color.red(letterText), Color.green(letterText), Color.blue(letterText)));
             }
             text.getFontMetrics(fm);
             float ty = s.y + (s.h - (fm.ascent + fm.descent)) / 2f;
-            canvas.drawText(String.valueOf(s.label), s.x + s.w / 2f, ty, text);
+            canvas.drawText(s.text == null ? String.valueOf(s.label) : s.text, s.x + s.w / 2f, ty, text);
         }
-        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     }
 
     private void drawLetterPreview(Canvas canvas, float alpha) {
@@ -1083,7 +1228,7 @@ public final class HubView extends View {
         String letter = String.valueOf(LETTERS.charAt(idx));
         AppRepo.App app = topAppForLetter(letter);
         if (app == null) return;
-        float a = Math.max(0f, Math.min(1f, anim));
+        float a = Math.max(0f, Math.min(1f, anim)) * controlOpacity();
         float w = Math.min(206f * density, Math.max(140f * density, W - railW - 26f * density));
         float h = 58f * density;
         float x = corner == 0 ? railX + railW + 10f * density : railX - 10f * density - w;
@@ -1092,7 +1237,7 @@ public final class HubView extends View {
         y = Math.max(12f * density, Math.min(H - 12f * density - h, y));
         tmp.set(x, y, x + w, y + h);
         fill.setColor(CARD);
-        fill.setAlpha(Math.round(0.96f * a * 255f));
+        fill.setAlpha(Math.round(cardOpacity() * a * 255f));
         canvas.drawRoundRect(tmp, 16f * density, 16f * density, fill);
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeWidth(1f * density);
@@ -1106,13 +1251,14 @@ public final class HubView extends View {
             canvas.drawBitmap(app.bitmap, null, iconTmp, iconPaint);
         }
         float tx = ix + 2 * ir + 9f * density;
+        text.setTypeface(uiTypeface);
         text.setTextAlign(Paint.Align.LEFT);
-        text.setTextSize(13f * scaledDensity);
+        text.setTextSize(sp(13f));
         text.setColor(Color.argb(Math.round(a * 255f), 255, 255, 255));
         text.getFontMetrics(fm);
         canvas.drawText(ellipsize(app.label, text, w - (tx - x) - 8f * density),
                 tx, y + h * 0.43f, text);
-        text.setTextSize(10f * scaledDensity);
+        text.setTextSize(sp(10f));
         text.setColor(Color.argb(Math.round(0.72f * a * 255f), 96, 182, 255));
         String tip = mode == MODE_LETTER_DRAG ? "松手打开 · 侧滑选应用" : "点按打开 · 侧滑列表";
         canvas.drawText(tip, tx, y + h * 0.72f, text);
@@ -1120,13 +1266,14 @@ public final class HubView extends View {
 
     private void drawPanel(Canvas canvas) {
         if (panelRect.isEmpty()) return;
-        float a = Math.max(0f, Math.min(1f, panelAnim));
-        float shift = (1f - a) * 16f * density * (corner == 0 ? 1f : -1f);
+        float visibility = Math.max(0f, Math.min(1f, anim));
+        float a = Math.max(0f, Math.min(1f, panelAnim)) * visibility * controlOpacity();
+        float shift = (1f - Math.max(0f, Math.min(1f, panelAnim))) * 16f * density * (corner == 0 ? 1f : -1f);
         canvas.save();
-        canvas.translate(shift, 0f);
+        canvas.translate(shift, panelOverscroll);
         tmp.set(panelRect);
         fill.setColor(CARD);
-        fill.setAlpha(Math.round(0.95f * a * 255f));
+        fill.setAlpha(Math.round(cardOpacity() * a * 255f));
         canvas.drawRoundRect(tmp, 18f * density, 18f * density, fill);
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeWidth(1f * density);
@@ -1136,8 +1283,9 @@ public final class HubView extends View {
         float pad = 10f * density;
         float headerH = 30f * density;
         // Header
+        text.setTypeface(uiTypeface);
         text.setTextAlign(Paint.Align.LEFT);
-        text.setTextSize(17f * scaledDensity);
+        text.setTextSize(sp(17f));
         text.setColor(Color.argb(Math.round(a * 255f), 96, 182, 255));
         float hx = panelRect.left + pad + 2f * density;
         float hty = panelRect.top + pad + headerH * 0.55f;
@@ -1145,7 +1293,7 @@ public final class HubView extends View {
         hty -= (fm.ascent + fm.descent) / 2f;
         canvas.drawText(panelLetter, hx, hty, text);
         float lw = text.measureText(panelLetter);
-        text.setTextSize(11f * scaledDensity);
+        text.setTextSize(sp(11f));
         text.setColor(Color.argb(Math.round(0.6f * a * 255f), 255, 255, 255));
         canvas.drawText(" 开头的应用", hx + lw, hty, text);
 
@@ -1155,7 +1303,7 @@ public final class HubView extends View {
         canvas.clipRect(panelRect.left + 1f, contentTop, panelRect.right - 1f, contentBottom);
         if (panelApps.isEmpty()) {
             text.setTextAlign(Paint.Align.CENTER);
-            text.setTextSize(12f * scaledDensity);
+            text.setTextSize(sp(12f));
             text.setColor(Color.argb(Math.round(0.7f * a * 255f), 255, 255, 255));
             canvas.drawText("没有以 " + panelLetter + " 开头的应用",
                     panelRect.centerX(), contentTop + rowH * 0.55f, text);
@@ -1189,7 +1337,7 @@ public final class HubView extends View {
                 }
                 float tx = ix + 2 * ir + 8f * density;
                 text.setTextAlign(Paint.Align.LEFT);
-                text.setTextSize(13f * scaledDensity);
+                text.setTextSize(sp(13f));
                 text.setColor(Color.argb(Math.round(0.96f * a * 255f), 255, 255, 255));
                 text.getFontMetrics(fm);
                 float ty = iy - (fm.ascent + fm.descent) / 2f;
@@ -1210,7 +1358,7 @@ public final class HubView extends View {
                     canvas.drawRoundRect(tmp, 14f * density, 14f * density, stroke);
                 }
                 text.setTextAlign(Paint.Align.CENTER);
-                text.setTextSize(10f * scaledDensity);
+                text.setTextSize(sp(10f));
                 text.setColor(Color.argb(Math.round(0.95f * a * 255f), 96, 182, 255));
                 canvas.drawText("小窗", (bx1 + bx2) / 2f, ty + 1f * density, text);
             }

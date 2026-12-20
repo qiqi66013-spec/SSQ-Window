@@ -79,6 +79,9 @@ public final class OverlayService extends Service implements CornerView.Listener
     private final Handler main = new Handler(Looper.getMainLooper());
     private View launchScrim;
     private ValueAnimator launchScrimAnim;
+    private ValueAnimator hubBlurAnim;
+    private int prefModeId = -1;
+    private float prefRefresh = 0f;
     private final Runnable fadeScrimRunnable = new Runnable() {
         @Override
         public void run() {
@@ -149,14 +152,8 @@ public final class OverlayService extends Service implements CornerView.Listener
         if (hub == null) return;
         config = Config.load(this);
         hub.setConfig(config);
-        bg.execute(new Runnable() {
-            @Override
-            public void run() {
-                writeIconsJson();
-            }
-        });
         hideHub();
-        addCorners();
+        refreshCorners();
         main.post(new Runnable() {
             @Override
             public void run() {
@@ -232,6 +229,22 @@ public final class OverlayService extends Service implements CornerView.Listener
             screenW = dm.widthPixels;
             screenH = dm.heightPixels;
         }
+        prefModeId = -1;
+        prefRefresh = 0f;
+        try {
+            android.view.Display display = wm.getDefaultDisplay();
+            android.view.Display.Mode best = null;
+            if (display != null) {
+                for (android.view.Display.Mode m : display.getSupportedModes()) {
+                    if (best == null || m.getRefreshRate() > best.getRefreshRate() + 0.1f) best = m;
+                }
+            }
+            if (best != null) {
+                prefModeId = best.getModeId();
+                prefRefresh = best.getRefreshRate();
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private WindowManager.LayoutParams cornerParams(int corner) {
@@ -260,29 +273,94 @@ public final class OverlayService extends Service implements CornerView.Listener
         removeCorners();
         Bitmap hotBmp = decodeImage(config.hotImage);
         if (hub != null) hub.setLetterBgImage(decodeImage(config.letterBgImage));
+        if (config.triggerLeft) addLeftCorner(hotBmp);
+        if (config.triggerRight) addRightCorner(hotBmp);
+    }
+
+    private void refreshCorners() {
+        if (hub != null) hub.setLetterBgImage(decodeImage(config.letterBgImage));
+        Bitmap hotBmp = decodeImage(config.hotImage);
         if (config.triggerLeft) {
-            leftParams = cornerParams(0);
-            leftView = new CornerView(this, config, 0, this);
-            leftView.setHotImage(hotBmp);
-            leftView.setFeaturesEnabled(featuresEnabled);
-            try {
-                wm.addView(leftView, leftParams);
-                leftAdded = true;
-            } catch (Throwable t) {
-                Log.w(TAG, "add left corner: " + t);
+            if (!leftAdded || leftView == null) {
+                addLeftCorner(hotBmp);
+            } else {
+                leftView.setConfig(config);
+                leftView.setHotImage(hotBmp);
+                leftView.setFeaturesEnabled(featuresEnabled);
+                leftParams = cornerParams(0);
+                try {
+                    wm.updateViewLayout(leftView, leftParams);
+                } catch (Throwable t) {
+                    removeViewQuietly(leftView);
+                    leftAdded = false;
+                    leftView = null;
+                    addLeftCorner(hotBmp);
+                }
             }
+        } else if (leftAdded && leftView != null) {
+            removeViewQuietly(leftView);
+            leftAdded = false;
+            leftView = null;
         }
         if (config.triggerRight) {
-            rightParams = cornerParams(1);
-            rightView = new CornerView(this, config, 1, this);
-            rightView.setHotImage(hotBmp);
-            rightView.setFeaturesEnabled(featuresEnabled);
-            try {
-                wm.addView(rightView, rightParams);
-                rightAdded = true;
-            } catch (Throwable t) {
-                Log.w(TAG, "add right corner: " + t);
+            if (!rightAdded || rightView == null) {
+                addRightCorner(hotBmp);
+            } else {
+                rightView.setConfig(config);
+                rightView.setHotImage(hotBmp);
+                rightView.setFeaturesEnabled(featuresEnabled);
+                rightParams = cornerParams(1);
+                try {
+                    wm.updateViewLayout(rightView, rightParams);
+                } catch (Throwable t) {
+                    removeViewQuietly(rightView);
+                    rightAdded = false;
+                    rightView = null;
+                    addRightCorner(hotBmp);
+                }
             }
+        } else if (rightAdded && rightView != null) {
+            removeViewQuietly(rightView);
+            rightAdded = false;
+            rightView = null;
+        }
+    }
+
+    private void addLeftCorner(Bitmap hotBmp) {
+        leftParams = cornerParams(0);
+        leftView = new CornerView(this, config, 0, this);
+        leftView.setHotImage(hotBmp);
+        leftView.setFeaturesEnabled(featuresEnabled);
+        try {
+            wm.addView(leftView, leftParams);
+            leftAdded = true;
+        } catch (Throwable t) {
+            leftAdded = false;
+            leftView = null;
+            Log.w(TAG, "add left corner: " + t);
+        }
+    }
+
+    private void addRightCorner(Bitmap hotBmp) {
+        rightParams = cornerParams(1);
+        rightView = new CornerView(this, config, 1, this);
+        rightView.setHotImage(hotBmp);
+        rightView.setFeaturesEnabled(featuresEnabled);
+        try {
+            wm.addView(rightView, rightParams);
+            rightAdded = true;
+        } catch (Throwable t) {
+            rightAdded = false;
+            rightView = null;
+            Log.w(TAG, "add right corner: " + t);
+        }
+    }
+
+    private void removeViewQuietly(View v) {
+        if (v == null) return;
+        try {
+            wm.removeView(v);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -386,27 +464,18 @@ public final class OverlayService extends Service implements CornerView.Listener
 
     private void preferHighRefresh(WindowManager.LayoutParams p) {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                android.view.Display display = getSystemService(WindowManager.class).getDefaultDisplay();
-                android.view.Display.Mode best = null;
-                for (android.view.Display.Mode m : display.getSupportedModes()) {
-                    if (best == null || m.getRefreshRate() > best.getRefreshRate() + 0.1f) {
-                        best = m;
-                    }
-                }
-                if (best != null) {
-                    p.preferredDisplayModeId = best.getModeId();
-                    p.preferredRefreshRate = best.getRefreshRate();
-                }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && prefModeId >= 0) {
+                p.preferredDisplayModeId = prefModeId;
+                p.preferredRefreshRate = prefRefresh;
             }
         } catch (Throwable ignored) {
         }
     }
 
-    private WindowManager.LayoutParams makeHubParams(boolean touchable) {
+    private WindowManager.LayoutParams makeHubParams(boolean touchable, float blurDp) {
         int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                | WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+        if (blurDp > 0.01f) flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
         if (!touchable) {
             flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                     | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
@@ -430,51 +499,89 @@ public final class OverlayService extends Service implements CornerView.Listener
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             try {
-                p.setBlurBehindRadius(Math.max(1, Math.round(22f * density)));
+                p.setBlurBehindRadius(Math.max(0, Math.round(blurDp * density)));
             } catch (Throwable ignored) {
             }
         }
         return p;
     }
 
+    private float clampBlur(float v) {
+        if (Float.isNaN(v)) return 0f;
+        return Math.max(0f, Math.min(60f, v));
+    }
+
+    private void animateHubBlur(float fromDp, float toDp) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || hubParams == null) return;
+        if (hubBlurAnim != null) hubBlurAnim.cancel();
+        hubBlurAnim = ValueAnimator.ofFloat(clampBlur(fromDp), clampBlur(toDp));
+        hubBlurAnim.setDuration(Math.max(80L, Math.round(230L * Math.max(0.4f, config.animScale))));
+        hubBlurAnim.setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f));
+        hubBlurAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator animation) {
+                if (!hubAdded || hubParams == null) return;
+                try {
+                    float dp = (Float) animation.getAnimatedValue();
+                    hubParams.setBlurBehindRadius(Math.max(0, Math.round(clampBlur(dp) * density)));
+                    wm.updateViewLayout(hub, hubParams);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+        hubBlurAnim.start();
+    }
+
     private void showHub(boolean touchable) {
         hub.setScreenSize(screenW, screenH);
-        WindowManager.LayoutParams p = makeHubParams(touchable);
+        float targetBlur = clampBlur(config.summonBlur);
+        float startBlur = targetBlur > 0.01f ? Math.max(0.5f, targetBlur * 0.12f) : 0f;
+        WindowManager.LayoutParams p = makeHubParams(touchable, startBlur);
+        boolean addedNow = false;
         if (!hubAdded) {
             try {
                 wm.addView(hub, p);
                 hubAdded = true;
                 hubParams = p;
                 hubTouchable = touchable;
+                addedNow = true;
             } catch (Throwable t) {
                 Log.w(TAG, "add hub: " + t);
             }
         } else if (hubTouchable != touchable) {
             // Remove/re-add instead of updateViewLayout: the touchable flag transition is then
             // guaranteed to be applied on every OEM WindowManager implementation.
-            try {
-                wm.removeView(hub);
-            } catch (Throwable ignored) {
-            }
+            removeViewQuietly(hub);
             hubAdded = false;
             try {
                 wm.addView(hub, p);
                 hubAdded = true;
                 hubParams = p;
                 hubTouchable = touchable;
+                addedNow = true;
             } catch (Throwable t) {
                 Log.w(TAG, "re-add hub: " + t);
             }
+        } else {
+            try {
+                wm.updateViewLayout(hub, p);
+                hubParams = p;
+            } catch (Throwable ignored) {
+            }
+        }
+        if (hubAdded && (addedNow || targetBlur > 0.01f)) {
+            animateHubBlur(startBlur, targetBlur);
         }
     }
 
     private void hideHub() {
+        if (hubBlurAnim != null) {
+            hubBlurAnim.cancel();
+            hubBlurAnim = null;
+        }
         if (hub != null) hub.hide();
         if (hubAdded && hub != null) {
-            try {
-                wm.removeView(hub);
-            } catch (Throwable ignored) {
-            }
+            removeViewQuietly(hub);
         }
         hubAdded = false;
         hubTouchable = false;
@@ -487,7 +594,7 @@ public final class OverlayService extends Service implements CornerView.Listener
         if (hub != null) {
             hub.setScreenSize(screenW, screenH);
             hideHub();
-            addCorners();
+            refreshCorners();
         }
     }
 
@@ -773,6 +880,10 @@ public final class OverlayService extends Service implements CornerView.Listener
         }
         hideHub();
         removeCorners();
+        if (hubBlurAnim != null) {
+            hubBlurAnim.cancel();
+            hubBlurAnim = null;
+        }
         main.removeCallbacks(fadeScrimRunnable);
         removeLaunchScrim();
         try {

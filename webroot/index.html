@@ -225,9 +225,147 @@
   body{display:flex!important;flex-direction:column;justify-content:center!important;min-height:100vh}
   .page-wrap,.actions{flex:0 0 auto}
   .page-wrap{padding-top:10px!important}
+
+  /* ===== SSQ 5.8.3 / eBPF glass appearance theme ===== */
+  :root{
+    --bg:#101828;--card-alpha:.84;--btn-alpha:.55;--btn-alpha-soft:.30;--btn-alpha-strong:.78;
+    --text-alpha:1;--blur-amount:18px;--modal-alpha:.76;--modal-btn-opacity:1;--modal-blur:34px;
+    --modal-text-alpha:1;--btn-color:#6fcf97;--btn-rgb:111,207,151;--card-color-rgb:255,255,255;
+  }
+  body,body.light-bg{
+    display:block!important;justify-content:flex-start!important;min-height:100vh;
+    background:var(--bg)!important;color:rgba(17,17,17,var(--text-alpha))!important;
+    background-size:cover!important;background-attachment:fixed!important;background-position:center!important;
+  }
+  #bgLayer{position:fixed;inset:0;z-index:0;pointer-events:none;background:var(--bg) center/cover no-repeat;transition:background-color .25s ease}
+  .page-wrap{position:relative;z-index:1;max-width:780px;margin:0 auto;padding:16px 14px 26px!important}
+  .top.simple{
+    padding:14px 16px!important;margin:0 0 12px!important;border-radius:24px!important;
+    background:rgba(255,255,255,var(--card-alpha))!important;
+    backdrop-filter:blur(var(--blur-amount)) saturate(1.25);-webkit-backdrop-filter:blur(var(--blur-amount)) saturate(1.25);
+    border:1px solid rgba(255,255,255,.62);box-shadow:0 12px 34px rgba(15,23,42,.16),inset 0 1px 0 rgba(255,255,255,.7)
+  }
+  .top.simple h1,body.light-bg .top.simple h1{color:rgba(17,17,17,var(--text-alpha))!important;font-size:23px!important;letter-spacing:0!important}
+  .top.simple .sub{display:block!important;color:rgba(70,78,92,var(--text-alpha))!important;font-size:12px;margin-top:3px}
+  .badge{background:rgba(255,255,255,var(--btn-alpha))!important;color:rgba(17,17,17,var(--text-alpha))!important;border:1px solid rgba(255,255,255,.6)!important;backdrop-filter:blur(8px)}
+  .badge.ok{color:#057a55!important;background:rgba(209,250,229,.82)!important}
+  .badge.err{color:#b91c1c!important;background:rgba(254,226,226,.84)!important}
+  .badge.off{color:#b45309!important;background:rgba(254,243,199,.84)!important}
+  .home-group,.card.page{
+    background-color:rgba(var(--card-color-rgb,255,255,255),var(--card-alpha))!important;
+    backdrop-filter:blur(var(--blur-amount)) saturate(1.18);-webkit-backdrop-filter:blur(var(--blur-amount)) saturate(1.18);
+    border:1px solid rgba(255,255,255,.58)!important;border-radius:24px!important;
+    box-shadow:0 10px 28px rgba(15,23,42,.14),inset 0 1px 0 rgba(255,255,255,.7)!important;
+    color:rgba(17,17,17,var(--text-alpha))!important;overflow:hidden
+  }
+  .card.page{padding:14px!important;margin-bottom:12px!important}
+  .home-group{margin-bottom:12px!important}
+  .home-row{transition:background .18s ease}
+  .home-row:active{background:rgba(17,17,17,.06)!important}
+  .home-row+.home-row:before{background:rgba(17,17,17,.09)!important;left:16px!important}
+  .s-title{color:rgba(17,17,17,var(--text-alpha))!important}
+  .s-sub{color:rgba(70,78,92,var(--text-alpha))!important;opacity:.84}
+  .s-chevron{color:rgba(17,17,17,.32)!important}
+  .back{color:rgba(var(--btn-rgb),1)!important;background:transparent!important}
+  .card h2,.card.page h2,.card.page[data-tab] h2{
+    display:inline-block!important;margin:0 0 12px!important;padding:6px 13px!important;border-radius:999px!important;
+    font-size:13px!important;color:rgba(17,17,17,var(--text-alpha))!important;
+    background:rgba(255,255,255,var(--btn-alpha))!important;border:1px solid rgba(255,255,255,.55)!important;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.6)
+  }
+  .fold-title{background:rgba(255,255,255,var(--btn-alpha))!important;color:rgba(17,17,17,var(--text-alpha))!important;border:1px solid rgba(255,255,255,.5)!important;border-radius:13px!important}
+  .fold{border-top-color:rgba(17,17,17,.09)!important}
+  .hint,.tip,.meta{color:rgba(70,78,92,var(--text-alpha))!important}
+  .tip{background:rgba(255,255,255,var(--btn-alpha))!important;border-color:rgba(255,255,255,.55)!important}
+  label,.row label,.sl label,.field,.prow.coords label,.hot-color-line>label:first-child{color:rgba(17,17,17,var(--text-alpha))!important}
+  .sl b{color:rgba(var(--btn-rgb),1)!important}
+  .switch,.preset,.preset-chip,.hot-color-card{
+    background:rgba(255,255,255,var(--btn-alpha))!important;border-color:rgba(255,255,255,.56)!important;
+    color:rgba(17,17,17,var(--text-alpha))!important;backdrop-filter:blur(8px)
+  }
+  .hot-color-card{background:linear-gradient(135deg,rgba(255,255,255,var(--btn-alpha-strong)),rgba(255,255,255,var(--btn-alpha)))!important}
+  select,input[type=number],input[type=text],input[type=search],input[type=file]{
+    font:inherit;font-size:13px;color:rgba(17,17,17,var(--text-alpha))!important;
+    background:rgba(255,255,255,var(--btn-alpha))!important;border:1px solid rgba(255,255,255,.6)!important;
+    border-radius:12px!important
+  }
+  select option{background:#fff;color:#111}
+  select:focus,input:focus{outline:2px solid rgba(var(--btn-rgb),.28)!important;border-color:rgba(var(--btn-rgb),.6)!important}
+  input[type=range]{accent-color:var(--btn-color)!important}
+  input[type=color]{border:3px solid rgba(255,255,255,.86)!important}
+  .btn,.modal-card .btn{
+    background:rgba(255,255,255,var(--btn-alpha))!important;color:rgba(17,17,17,var(--text-alpha))!important;
+    border:1px solid rgba(255,255,255,.6)!important;border-radius:14px!important;
+    box-shadow:0 4px 12px rgba(15,23,42,.08),inset 0 1px 0 rgba(255,255,255,.65);
+    backdrop-filter:blur(10px);transition:transform .14s ease,background .18s ease
+  }
+  .btn:active{transform:scale(.97)}
+  .btn.blue,.file-btn{
+    background:linear-gradient(145deg,rgba(var(--btn-rgb),.98),rgba(var(--btn-rgb),.80))!important;
+    color:#fff!important;border-color:rgba(255,255,255,.55)!important;
+    box-shadow:0 8px 18px rgba(var(--btn-rgb),.28),inset 0 1px 0 rgba(255,255,255,.45)!important
+  }
+  .btn.danger{background:rgba(254,226,226,.74)!important;color:#b91c1c!important;border-color:rgba(248,113,113,.35)!important}
+  .btn:disabled{opacity:.48}
+  .toggle span{background:rgba(255,255,255,var(--btn-alpha))!important;border:1px solid rgba(255,255,255,.55)}
+  .toggle input:checked + span{background:var(--btn-color)!important;border-color:rgba(255,255,255,.45);box-shadow:0 3px 10px rgba(var(--btn-rgb),.32)}
+  .toggle span:before{background:#fff}
+  .preset-chip.on{border-color:rgba(var(--btn-rgb),.95)!important;box-shadow:0 0 0 2px rgba(var(--btn-rgb),.24)!important}
+  .preset-chip .chip-lock{background:var(--btn-color)!important}
+  .preset-chip .chip-stop.on{background:#ef4444!important}
+  .pnum{background:rgba(var(--btn-rgb),.22)!important;color:rgba(17,17,17,var(--text-alpha))!important}
+  .picker-item{border-bottom-color:rgba(17,17,17,.08)!important;color:rgba(17,17,17,var(--text-alpha))!important}
+  .picker-item:active{background:rgba(17,17,17,.05)!important}
+  .picker-item small{color:rgba(70,78,92,var(--text-alpha))!important}
+  .picker-item .pico,.fallback{background:rgba(var(--btn-rgb),.82)!important;color:#fff!important}
+  .actions{position:static!important;background:transparent!important;border:0!important;padding:2px 0 14px!important}
+  .actions .inner{max-width:none!important}
+  .actions .btn{padding:12px 10px!important;border-radius:15px!important}
+  .msg{color:rgba(70,78,92,var(--text-alpha))!important}
+  .msg.ok{color:#057a55!important}.msg.err{color:#b91c1c!important}.msg.info{color:rgba(17,17,17,var(--text-alpha))!important}
+  .footer{color:rgba(255,255,255,.86)!important;text-shadow:0 1px 4px rgba(0,0,0,.35)}
+
+  .appearance-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:10px 0 6px}
+  .appearance-btn{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:78px;
+    padding:10px 4px!important;border-radius:18px!important;font:inherit;font-size:11px!important;font-weight:700!important;
+    color:rgba(17,17,17,var(--text-alpha))!important;background:rgba(255,255,255,var(--btn-alpha))!important;
+    border:1px solid rgba(255,255,255,.6)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 5px 14px rgba(15,23,42,.08);
+    cursor:pointer
+  }
+  .appearance-btn .swatch{width:28px;height:28px;border-radius:50%;border:2px solid rgba(255,255,255,.9);box-shadow:0 2px 8px rgba(15,23,42,.2);background:#fff}
+  .appearance-btn .opacity-swatch{background:linear-gradient(135deg,rgba(var(--btn-rgb),.95),rgba(255,255,255,.25))}
+  .modal{background:rgba(0,0,0,.34)!important;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
+  .modal-card,.modal-card.color-modal,.modal-card.opacity-card{
+    background:rgba(255,255,255,var(--modal-alpha))!important;
+    backdrop-filter:blur(var(--modal-blur)) saturate(1.3);-webkit-backdrop-filter:blur(var(--modal-blur)) saturate(1.3);
+    border:1px solid rgba(255,255,255,.64)!important;border-radius:24px!important;
+    color:rgba(17,17,17,var(--modal-text-alpha))!important;box-shadow:0 24px 64px rgba(15,23,42,.32)!important
+  }
+  .modal-head,.modal-head b,.modal-head h2,.modal-card label,.modal-card .hint,.modal-card #colorMsg{color:rgba(17,17,17,var(--modal-text-alpha))!important}
+  .modal-head h2{margin:0;font-size:17px;background:transparent!important;border:0!important;padding:0!important}
+  .modal-card .btn,.modal-card .btn.small{background:rgba(255,255,255,var(--modal-btn-opacity))!important;color:rgba(17,17,17,var(--modal-text-alpha))!important;border:1px solid rgba(255,255,255,.62)!important}
+  .modal-card .btn.blue{background:rgba(var(--btn-rgb),.9)!important;color:#fff!important}
+  .swatches{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+  .swatch-btn{width:36px;height:36px;border-radius:50%;border:3px solid rgba(255,255,255,.92);box-shadow:0 0 0 1px rgba(17,17,17,.14),0 4px 10px rgba(15,23,42,.12);padding:0;cursor:pointer}
+  .swatch-btn.on{box-shadow:0 0 0 3px rgba(var(--btn-rgb),.9),0 4px 10px rgba(15,23,42,.16)}
+  .card-tabs{display:flex;gap:6px;margin:8px 0 4px}
+  .card-tabs button{flex:1;padding:7px 4px!important;border-radius:12px!important;font-size:12px!important}
+  .card-tabs button.active{background:rgba(var(--btn-rgb),.88)!important;color:#fff!important}
+  .opacity-row{display:flex;flex-direction:column;gap:12px;overflow:auto;padding:4px 2px 8px}
+  .opacity-row label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:650}
+  .opacity-row label span{color:rgba(var(--btn-rgb),1);font-weight:750}
+  .opacity-row input[type=range]{width:100%;height:24px}
+
+
+  .modal-card .hint,.modal-card #colorMsg{display:block!important}
+  .home-group .card.page.drawer{transition:none!important;max-height:0;background:rgba(255,255,255,.42)!important;border:1px solid rgba(255,255,255,.5)!important;border-radius:18px!important;margin:0 10px 12px!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.55)!important;padding:0 12px!important}
+  .home-group .card.page.drawer.open{max-height:10000px!important;opacity:1!important;padding:10px 12px 12px!important}
+  .card.page.drawer.open{max-height:10000px!important;opacity:1!important}
 </style>
 </head>
 <body>
+<div id="bgLayer"></div>
 <div class="page-wrap">
   <div class="top simple">
     <div>
@@ -274,9 +412,14 @@
       </label>
     </div>
     <div class="home-group">
+      <div class="home-row" data-open="appearance">
+        <div class="s-icon" style="background:linear-gradient(135deg,#6fcf97,#2aabee)"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3a9 9 0 1 0 0 18h1.2a1.8 1.8 0 0 0 0-3.6h-.5a1.4 1.4 0 0 1 0-2.8H16a5 5 0 0 0 5-5c0-3.6-4-5.6-9-5.6z" stroke="white" stroke-width="2"/><circle cx="7.7" cy="10" r="1.1" fill="white"/><circle cx="10.4" cy="6.8" r="1.1" fill="white"/><circle cx="14.4" cy="7" r="1.1" fill="white"/></svg></div>
+        <div class="s-text"><div class="s-title">外观与玻璃</div><div class="s-sub">SSQ 5.8.3 / eBPF 毛玻璃主题、颜色模糊弹窗、呼出与字体滑条</div></div>
+        <div class="s-chevron">›</div>
+      </div>
       <div class="home-row" data-open="window">
         <div class="s-icon ic-window"><svg viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="14" rx="3.5" stroke="white" stroke-width="2"/><path d="M4 9h16" stroke="white" stroke-width="2"/><circle cx="7" cy="7.2" r=".9" fill="white"/></svg></div>
-        <div class="s-text"><div class="s-title">小窗与维护</div><div class="s-sub">系统小窗、状态、服务、页面背景、软件更新</div></div>
+        <div class="s-text"><div class="s-title">小窗与维护</div><div class="s-sub">系统小窗、服务状态、组件维护、软件更新</div></div>
         <div class="s-chevron">›</div>
       </div>
     </div>
@@ -416,6 +559,29 @@
     </div>
   </div>
 
+  <div class="card page" data-tab="appearance">
+    <h2>外观与玻璃</h2>
+    <div class="appearance-grid">
+      <button id="bgColorBtn" class="appearance-btn" type="button"><span id="bgSwatch" class="swatch"></span>背景</button>
+      <button id="cardColorBtn" class="appearance-btn" type="button"><span id="cardSwatch" class="swatch"></span>卡片</button>
+      <button id="btnColorBtn" class="appearance-btn" type="button"><span id="btnSwatch" class="swatch"></span>按钮</button>
+      <button id="opacityToggleBtn" class="appearance-btn" type="button"><span class="swatch opacity-swatch"></span>透明度</button>
+    </div>
+    <div class="hint">SSQ 5.8.3 普通版 / eBPF 版同款玻璃主题：背景颜色图片、卡片颜色、按钮颜色、透明度与模糊可在上面的弹窗里实时调整。</div>
+    <h2 style="margin-top:14px">热区呼出与流畅度</h2>
+    <div class="sl"><label>呼出模糊</label><input type="range" id="summonBlur" min="0" max="60" step="1"><b id="summonBlurV"></b></div>
+    <div class="sl"><label>呼出透明度</label><input type="range" id="summonOpacity" min="0" max="100" step="1"><b id="summonOpacityV"></b></div>
+    <div class="sl"><label>控件不透明度</label><input type="range" id="hubOpacity" min="20" max="100" step="1"><b id="hubOpacityV"></b></div>
+    <div class="sl"><label>卡片不透明度</label><input type="range" id="panelOpacity" min="20" max="100" step="1"><b id="panelOpacityV"></b></div>
+    <div class="sl"><label>界面字体缩放</label><input type="range" id="fontScale" min="75" max="150" step="5"><b id="fontScaleV"></b></div>
+    <div class="sl"><label>拖动回弹</label><input type="range" id="dragSpring" min="0" max="100" step="1"><b id="dragSpringV"></b></div>
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <label style="font-size:13px">热区按压回弹与波纹</label>
+      <span class="toggle"><input type="checkbox" id="hotPressAnim"><span></span></span>
+    </div>
+    <div class="hint">呼出模糊在 Android 12+ 生效；其余透明度、字体缩放与拖动回弹在所有支持设备生效。</div>
+  </div>
+
   <div class="card page" data-tab="window">
     <h2>状态与维护</h2>
     <div class="row wrap">
@@ -424,17 +590,59 @@
       <button class="btn small danger" id="stopBtn" type="button">停止服务</button>
       <button class="btn small blue hidden" id="installBtn" type="button">安装 / 修复组件</button>
     </div>
-    <div class="fold collapsed"><button class="fold-title" type="button">▸ 页面背景（颜色 / 自定义图片）</button>
-      <div class="bg-swatches" id="bgSwatches"></div>
-      <div class="row wrap">
-        <input type="file" id="uiBgFile" accept="image/*" style="flex:1;min-width:140px;font-size:11px">
-        <button class="btn small" id="uiBgClear" type="button">清除背景图</button>
-      </div>
-    </div>
+    <div class="hint" style="margin-top:8px">玻璃主题、背景图片与透明度请在首页「外观与玻璃」里调整，风格与 SSQ 5.8.3 / eBPF 保持一致。</div>
     <div class="hint" style="margin-top:8px">首次使用请在 KernelSU 管理器里给「SSQ小窗」授予 root，否则无法把小窗坐标和形态应用到系统窗口。</div>
   </div>
 
-  <div class="footer">SSQ小窗 v1.20 · 作者 声声柒</div>
+  <div class="footer">SSQ小窗 v1.21 · 作者 声声柒</div>
+</div>
+
+<div id="colorModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="colorTitle">
+  <div class="modal-card color-modal">
+    <div class="modal-head">
+      <h2 id="colorTitle">背景颜色</h2>
+      <button id="colorCloseBtn" class="btn small" type="button">关闭</button>
+    </div>
+    <div id="cardColorTabs" class="card-tabs hidden">
+      <button type="button" data-slot="0" class="active">卡片 1</button>
+      <button type="button" data-slot="1">卡片 2</button>
+      <button type="button" data-slot="2">卡片 3</button>
+      <button type="button" data-slot="3">卡片 4</button>
+    </div>
+    <div id="colorSwatches" class="swatches"></div>
+    <div class="row wrap" id="colorImageRow">
+      <button id="colorChooseImage" class="btn small blue" type="button">选择图片</button>
+      <button id="colorClearImage" class="btn small" type="button">清除图片</button>
+      <input id="colorImageInput" type="file" accept="image/*" class="hidden">
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label style="flex:1;font-size:12px">自定义颜色</label>
+      <input id="colorCustom" type="color" value="#101828" style="width:54px;height:38px">
+    </div>
+    <div id="colorMsg" class="hint"></div>
+    <div class="row" style="justify-content:flex-end;margin-bottom:0">
+      <button id="colorSaveBtn" class="btn small blue" type="button">保存颜色</button>
+    </div>
+  </div>
+</div>
+
+<div id="opacityModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="opacityModalTitle">
+  <div class="modal-card opacity-card">
+    <div class="modal-head">
+      <h2 id="opacityModalTitle">透明度与模糊</h2>
+      <button id="opacityModalClose" class="btn small" type="button">完成</button>
+    </div>
+    <div class="opacity-row">
+      <label>卡片透明度 <input id="cardOpacity" type="range" min="20" max="100"><span id="cardOpacityVal"></span></label>
+      <label>按钮透明度 <input id="btnOpacity" type="range" min="20" max="100"><span id="btnOpacityVal"></span></label>
+      <label>字体透明度 <input id="textOpacity" type="range" min="20" max="100"><span id="textOpacityVal"></span></label>
+      <label>模糊程度 <input id="blurAmount" type="range" min="0" max="40"><span id="blurAmountVal"></span></label>
+      <label>弹窗透明度 <input id="modalOpacity" type="range" min="20" max="100"><span id="modalOpacityVal"></span></label>
+      <label>弹窗按钮透明度 <input id="modalBtnOpacity" type="range" min="20" max="100"><span id="modalBtnOpacityVal"></span></label>
+      <label>弹窗模糊 <input id="modalBlur" type="range" min="0" max="60"><span id="modalBlurVal"></span></label>
+      <label>弹窗字体透明度 <input id="modalTextOpacity" type="range" min="20" max="100"><span id="modalTextOpacityVal"></span></label>
+    </div>
+  </div>
 </div>
 
 <div id="appPicker" class="modal hidden" role="dialog" aria-modal="true" aria-label="选择要加入扇形的软件">
@@ -460,6 +668,7 @@
     diagAction:'fan', upAction:'letters', launchAnim:'beam', haptic:true, hapticStrength:128, gameBlock:false, tripleTap:true, animScale:1,
     winW:55, winH:40, winMarginX:32, winMarginY:120,
     fanRadius:180,
+    summonBlur:22, summonOpacity:62, hubOpacity:100, panelOpacity:96, fontScale:1, dragSpring:65, hotPressAnim:true,
     letterX:0, letterY:12, letterW:44, letterH:70, letterSize:20, letterSpacing:2, letterWeight:500, letterFont:'sans-serif',
     letterBgColor:'#1A1E28', letterBgAlpha:84, letterBgImage:'', letterColor:'#FFFFFF', letterAutoContrast:true,
     autoStart:true, presets:[]
@@ -528,6 +737,13 @@
     c.letterSize = num(o.letterSize, 20); c.letterSpacing = num(o.letterSpacing, 2); c.letterWeight = num(o.letterWeight, 500);
     c.letterFont = ['sans-serif','sans-serif-light','sans-serif-medium','sans-serif-black','sans-serif-condensed','serif','monospace','cursive'].indexOf(String(o.letterFont||'')) >= 0 ? String(o.letterFont) : 'sans-serif';
     c.fanRadius = num(o.fanRadius, 180);
+    c.summonBlur = clamp(num(o.summonBlur, 22), 0, 60);
+    c.summonOpacity = clamp(num(o.summonOpacity, 62), 0, 100);
+    c.hubOpacity = clamp(num(o.hubOpacity, 100), 20, 100);
+    c.panelOpacity = clamp(num(o.panelOpacity, 96), 20, 100);
+    c.fontScale = clamp(num(o.fontScale, 1), 0.75, 1.5);
+    c.dragSpring = clamp(num(o.dragSpring, 65), 0, 100);
+    c.hotPressAnim = o.hotPressAnim !== false;
     c.letterBgColor = /^#[0-9a-fA-F]{6}$/.test(String(o.letterBgColor||'')) ? String(o.letterBgColor) : '#1A1E28';
     c.letterBgAlpha = num(o.letterBgAlpha, 84);
     c.letterBgImage = typeof o.letterBgImage === 'string' ? o.letterBgImage : '';
@@ -630,6 +846,13 @@
     $('letterW').value = state.letterW; $('letterH').value = state.letterH;
     $('letterSize').value = state.letterSize; $('letterSpacing').value = state.letterSpacing; $('letterWeight').value = state.letterWeight; $('letterFont').value = state.letterFont;
     $('fanRadius').value = state.fanRadius;
+    $('summonBlur').value = state.summonBlur;
+    $('summonOpacity').value = state.summonOpacity;
+    $('hubOpacity').value = state.hubOpacity;
+    $('panelOpacity').value = state.panelOpacity;
+    $('fontScale').value = Math.round(state.fontScale * 100);
+    $('dragSpring').value = state.dragSpring;
+    $('hotPressAnim').checked = state.hotPressAnim;
     $('letterBgColor').value = state.letterBgColor;
     $('letterBgAlpha').value = state.letterBgAlpha;
     $('letterTransparent').checked = state.letterBgAlpha <= 0;
@@ -664,6 +887,12 @@
     $('letterSizeV').textContent = $('letterSize').value + 'sp';
     $('letterSpacingV').textContent = $('letterSpacing').value + 'dp';
     $('fanRadiusV').textContent = $('fanRadius').value + 'dp';
+    $('summonBlurV').textContent = $('summonBlur').value + 'dp';
+    $('summonOpacityV').textContent = $('summonOpacity').value + '%';
+    $('hubOpacityV').textContent = $('hubOpacity').value + '%';
+    $('panelOpacityV').textContent = $('panelOpacity').value + '%';
+    $('fontScaleV').textContent = ($('fontScale').value / 100).toFixed(2) + 'x';
+    $('dragSpringV').textContent = $('dragSpring').value + '%';
     $('letterBgAlphaV').textContent = $('letterBgAlpha').value + '%';
   }
 
@@ -686,6 +915,13 @@
       letterW: num($('letterW').value, 44), letterH: num($('letterH').value, 70),
       letterSize: num($('letterSize').value, 20), letterSpacing: num($('letterSpacing').value, 2), letterWeight: num($('letterWeight').value, 500), letterFont: $('letterFont').value,
       fanRadius: num($('fanRadius').value, 180),
+      summonBlur: num($('summonBlur').value, 22),
+      summonOpacity: num($('summonOpacity').value, 62),
+      hubOpacity: num($('hubOpacity').value, 100),
+      panelOpacity: num($('panelOpacity').value, 96),
+      fontScale: num($('fontScale').value, 100) / 100,
+      dragSpring: num($('dragSpring').value, 65),
+      hotPressAnim: $('hotPressAnim').checked,
       letterBgColor: $('letterBgColor').value,
       letterBgAlpha: $('letterTransparent').checked ? 0 : num($('letterBgAlpha').value, 84),
       letterBgImage: state.letterBgImage || '',
@@ -873,74 +1109,230 @@
     $('letterColor').disabled = $('letterAutoContrast').checked;
   }
 
-  var UI_BG_COLORS = ['#000000','#0f172a','#1e293b','#f6f8fc','#eef6ff','#fff1f2','#ecfdf5','#f5f3ff'];
+  // ===== SSQ 5.8.3 / eBPF glass theme (localStorage, same keys as SSQ) =====
+  var THEME_BG_DEFAULT = '#101828';
+  var THEME_CARD_DEFAULT = '#ffffff';
+  var THEME_BTN_DEFAULT = '#6fcf97';
+  var THEME_BG_COLORS = ['#101828','#0f172a','#1e293b','#24324a','#f3f5f9','#eef6ff','#fff1f2','#ecfdf5','#f5f3ff','#1a1e28'];
+  var THEME_CARD_COLORS = ['#ffffff','#f8fafc','#eef6ff','#fff7ed','#ecfdf5','#f5f3ff','#fdf2f8','#f1f5f9'];
+  var THEME_BTN_COLORS = ['#6fcf97','#2aabee','#8b7cf6','#ff9f43','#ff6b81','#30cfd0','#f368e0','#10b981'];
+  var themeState = {
+    bg: THEME_BG_DEFAULT, bgImage: '', btnColor: THEME_BTN_DEFAULT,
+    cardOpacity: 0.84, btnOpacity: 0.55, textOpacity: 1,
+    blurAmount: 18, modalOpacity: 0.72, modalBtnOpacity: 1, modalBlur: 34, modalTextOpacity: 1,
+    cards: [{ color: THEME_CARD_DEFAULT }, { color: THEME_CARD_DEFAULT }, { color: THEME_CARD_DEFAULT }, { color: THEME_CARD_DEFAULT }]
+  };
+  var themeColorMode = 'bg';
+  var themeCardSlot = 0;
 
-  function applyUiBackground(){
-    var c = '';
-    var img = '';
-    try { c = localStorage.getItem('flymewin_ui_bg') || ''; img = localStorage.getItem('flymewin_ui_bg_img') || ''; } catch (e) { }
-    if (!/^#[0-9a-fA-F]{6}$/.test(c)) c = '#000000';
-    document.body.style.backgroundColor = c;
-    document.body.style.backgroundImage = img ? 'url(' + img + ')' : 'none';
-    var light = false;
+  function normalizeHex(v, fallback) {
+    var s = String(v == null ? '' : v).trim();
+    if (/^#[0-9a-fA-F]{3}$/.test(s)) s = '#' + s.charAt(1) + s.charAt(1) + s.charAt(2) + s.charAt(2) + s.charAt(3) + s.charAt(3);
+    return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toLowerCase() : fallback;
+  }
+  function hexToRgb(hex) {
+    var h = normalizeHex(hex, '#ffffff');
+    return parseInt(h.substr(1,2),16) + ',' + parseInt(h.substr(3,2),16) + ',' + parseInt(h.substr(5,2),16);
+  }
+  function loadThemeState() {
+    var st = themeState;
     try {
-      var r = parseInt(c.substr(1,2),16), g = parseInt(c.substr(3,2),16), b = parseInt(c.substr(5,2),16);
-      light = (0.299*r + 0.587*g + 0.114*b) > 160;
+      var bg = localStorage.getItem('ssqBgColor') || localStorage.getItem('flymewin_ui_bg');
+      var bgi = localStorage.getItem('ssqBgImage') || localStorage.getItem('flymewin_ui_bg_img');
+      if (bg) st.bg = normalizeHex(bg, THEME_BG_DEFAULT);
+      if (bgi) st.bgImage = bgi;
+      var cc = localStorage.getItem('ssqCardColors');
+      if (cc) {
+        var carr = JSON.parse(cc);
+        if (Array.isArray(carr)) st.cards.forEach(function (c, i) { if (carr[i]) c.color = normalizeHex(carr[i], THEME_CARD_DEFAULT); });
+      }
+      var bc = localStorage.getItem('ssqBtnColor'); if (bc) st.btnColor = normalizeHex(bc, THEME_BTN_DEFAULT);
+      var co = localStorage.getItem('ssqCardOpacity'); if (co) st.cardOpacity = clamp(Number(co) || 0.84, 0.2, 1);
+      var bo = localStorage.getItem('ssqBtnOpacity'); if (bo) st.btnOpacity = clamp(Number(bo) || 0.55, 0.2, 1);
+      var to = localStorage.getItem('ssqTextOpacity'); if (to) st.textOpacity = clamp(Number(to) || 1, 0.2, 1);
+      var bl = localStorage.getItem('ssqBlurAmount'); if (bl !== null) st.blurAmount = clamp(Number(bl), 0, 40);
+      if (isNaN(st.blurAmount)) st.blurAmount = 18;
+      var mo = localStorage.getItem('ssqModalOpacity'); if (mo) st.modalOpacity = clamp(Number(mo) || 0.72, 0.2, 1);
+      var mbo = localStorage.getItem('ssqModalBtnOpacity'); if (mbo) st.modalBtnOpacity = clamp(Number(mbo) || 1, 0.2, 1);
+      var mbl = localStorage.getItem('ssqModalBlur'); if (mbl !== null) st.modalBlur = clamp(Number(mbl), 0, 60);
+      if (isNaN(st.modalBlur)) st.modalBlur = 34;
+      var mta = localStorage.getItem('ssqModalTextOpacity'); if (mta) st.modalTextOpacity = clamp(Number(mta) || 1, 0.2, 1);
     } catch (e) { }
-    document.body.classList.toggle('light-bg', light);
-    document.body.style.backgroundSize = 'cover';
-    document.body.style.backgroundAttachment = 'fixed';
-    document.body.style.backgroundPosition = 'center';
-    var wraps = document.querySelectorAll('.page-wrap');
-    Array.prototype.forEach.call(wraps, function(el){
-      el.style.background = img ? 'transparent' : 'transparent';
+  }
+  function persistThemeState() {
+    try {
+      localStorage.setItem('ssqBgColor', themeState.bg);
+      localStorage.setItem('ssqBgImage', themeState.bgImage || '');
+      localStorage.setItem('ssqCardColors', JSON.stringify(themeState.cards.map(function (c) { return c.color; })));
+      localStorage.setItem('ssqCardImages', JSON.stringify(themeState.cards.map(function (c) { return c.image || ''; })));
+      localStorage.setItem('ssqBtnColor', themeState.btnColor);
+      localStorage.setItem('ssqCardOpacity', String(themeState.cardOpacity));
+      localStorage.setItem('ssqBtnOpacity', String(themeState.btnOpacity));
+      localStorage.setItem('ssqTextOpacity', String(themeState.textOpacity));
+      localStorage.setItem('ssqBlurAmount', String(themeState.blurAmount));
+      localStorage.setItem('ssqModalOpacity', String(themeState.modalOpacity));
+      localStorage.setItem('ssqModalBtnOpacity', String(themeState.modalBtnOpacity));
+      localStorage.setItem('ssqModalBlur', String(themeState.modalBlur));
+      localStorage.setItem('ssqModalTextOpacity', String(themeState.modalTextOpacity));
+    } catch (e) { }
+  }
+  function themeCards() {
+    return document.querySelectorAll('.home-group, .card.page');
+  }
+  function applyThemeState() {
+    var st = themeState;
+    var root = document.documentElement.style;
+    root.setProperty('--bg', st.bg);
+    root.setProperty('--card-alpha', String(st.cardOpacity));
+    root.setProperty('--btn-alpha', String(st.btnOpacity));
+    root.setProperty('--btn-alpha-soft', String(st.btnOpacity * 0.55));
+    root.setProperty('--btn-alpha-strong', String(Math.min(1, st.btnOpacity + 0.23)));
+    root.setProperty('--text-alpha', String(st.textOpacity));
+    root.setProperty('--blur-amount', st.blurAmount + 'px');
+    root.setProperty('--modal-alpha', String(st.modalOpacity));
+    root.setProperty('--modal-btn-opacity', String(st.modalBtnOpacity));
+    root.setProperty('--modal-blur', st.modalBlur + 'px');
+    root.setProperty('--modal-text-alpha', String(st.modalTextOpacity));
+    root.setProperty('--btn-color', st.btnColor);
+    root.setProperty('--btn-rgb', hexToRgb(st.btnColor));
+    var layer = $('bgLayer');
+    if (layer) {
+      layer.style.backgroundColor = st.bg;
+      layer.style.backgroundImage = st.bgImage ? 'url(' + st.bgImage + ')' : 'none';
+    }
+    var cards = themeCards();
+    Array.prototype.forEach.call(cards, function (el, i) {
+      el.style.setProperty('--card-color-rgb', hexToRgb(st.cards[i % st.cards.length].color));
     });
-    Array.prototype.forEach.call(document.querySelectorAll('.bg-swatch'), function(btn){
-      btn.classList.toggle('on', btn.dataset.bg === c);
+    if ($('bgSwatch')) $('bgSwatch').style.background = st.bg;
+    if ($('cardSwatch')) $('cardSwatch').style.background = st.cards[0].color;
+    if ($('btnSwatch')) $('btnSwatch').style.background = st.btnColor;
+  }
+  function currentThemeColor() {
+    if (themeColorMode === 'bg') return themeState.bg;
+    if (themeColorMode === 'button') return themeState.btnColor;
+    return themeState.cards[themeCardSlot].color;
+  }
+  function setThemeColor(hex) {
+    hex = normalizeHex(hex, currentThemeColor());
+    if (themeColorMode === 'bg') themeState.bg = hex;
+    else if (themeColorMode === 'button') themeState.btnColor = hex;
+    else themeState.cards[themeCardSlot].color = hex;
+    persistThemeState();
+    applyThemeState();
+    renderColorModal();
+  }
+  function renderColorModal() {
+    var palette = themeColorMode === 'bg' ? THEME_BG_COLORS : (themeColorMode === 'button' ? THEME_BTN_COLORS : THEME_CARD_COLORS);
+    var current = currentThemeColor();
+    $('colorTitle').textContent = themeColorMode === 'bg' ? '背景颜色' : (themeColorMode === 'button' ? '按钮颜色' : ('卡片颜色 · 卡片 ' + (themeCardSlot + 1)));
+    $('cardColorTabs').classList.toggle('hidden', themeColorMode !== 'card');
+    Array.prototype.forEach.call($('cardColorTabs').querySelectorAll('button'), function (b) {
+      b.classList.toggle('active', Number(b.dataset.slot) === themeCardSlot);
+    });
+    $('colorImageRow').style.display = themeColorMode === 'bg' ? '' : 'none';
+    $('colorClearImage').disabled = !themeState.bgImage;
+    $('colorCustom').value = current;
+    var box = $('colorSwatches');
+    box.innerHTML = palette.map(function (c) {
+      return '<button type="button" class="swatch-btn' + (c.toLowerCase() === current.toLowerCase() ? ' on' : '') + '" data-color="' + c + '" style="background:' + c + '"></button>';
+    }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('.swatch-btn'), function (b) {
+      b.addEventListener('click', function () { setThemeColor(b.dataset.color); });
+    });
+    $('colorMsg').textContent = themeState.bgImage && themeColorMode === 'bg' ? '已选择自定义背景图片' : '';
+  }
+  function openColorModal(mode) {
+    themeColorMode = mode;
+    renderColorModal();
+    $('colorModal').classList.remove('hidden');
+  }
+  function closeColorModal() {
+    $('colorModal').classList.add('hidden');
+  }
+  function bindThemeSlider(id, field, labelId, isPx) {
+    var el = $(id);
+    if (!el) return;
+    var sync = function () {
+      var v = Number(el.value);
+      themeState[field] = isPx ? v : v / 100;
+      $(labelId).textContent = isPx ? Math.round(v) + 'px' : Math.round(v) + '%';
+    };
+    el.addEventListener('input', function () {
+      sync(); persistThemeState(); applyThemeState();
+    });
+    el._syncTheme = function () {
+      el.value = isPx ? Math.round(themeState[field]) : Math.round(themeState[field] * 100);
+      $(labelId).textContent = isPx ? Math.round(el.value) + 'px' : Math.round(el.value) + '%';
+    };
+  }
+  function syncOpacityModal() {
+    ['cardOpacity','btnOpacity','textOpacity','blurAmount','modalOpacity','modalBtnOpacity','modalBlur','modalTextOpacity'].forEach(function (id) {
+      var el = $(id); if (el && el._syncTheme) el._syncTheme();
     });
   }
-
-  function initUiBackground(){
-    var box = $('bgSwatches');
-    box.innerHTML = UI_BG_COLORS.map(function(c){
-      return '<button class="bg-swatch" type="button" data-bg="'+c+'" style="background:'+c+'"></button>';
-    }).join('');
-    Array.prototype.forEach.call(box.querySelectorAll('.bg-swatch'), function(btn){
-      btn.addEventListener('click', function(){
-        try { localStorage.setItem('flymewin_ui_bg', btn.dataset.bg); } catch (e) { }
-        applyUiBackground();
-      });
-    });
-    $('uiBgFile').addEventListener('change', function(){
-      var f = this.files && this.files[0];
-      this.value = '';
-      if (!f) return;
-      var reader = new FileReader();
-      reader.onload = function(ev){
-        var img = new Image();
-        img.onload = function(){
-          try {
-            var maxSide = 720;
-            var scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-            var c = document.createElement('canvas');
-            c.width = Math.max(1, Math.round(img.width * scale));
-            c.height = Math.max(1, Math.round(img.height * scale));
-            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-            var data = c.toDataURL('image/jpeg', 0.75);
-            localStorage.setItem('flymewin_ui_bg_img', data);
-            applyUiBackground();
-          } catch (e) { setMsg('背景图片处理失败', 'err'); }
-        };
-        img.onerror = function(){ setMsg('无法读取这张图片', 'err'); };
-        img.src = ev.target.result;
+  function compressThemeImage(file, done, fail) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var maxSide = 900;
+          var scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+          var c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * scale));
+          c.height = Math.max(1, Math.round(img.height * scale));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          done(c.toDataURL('image/jpeg', 0.78));
+        } catch (e) { fail('背景图片处理失败'); }
       };
-      reader.readAsDataURL(f);
+      img.onerror = function () { fail('无法读取这张图片'); };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+  function initTheme() {
+    loadThemeState();
+    applyThemeState();
+    $('bgColorBtn').addEventListener('click', function () { openColorModal('bg'); });
+    $('cardColorBtn').addEventListener('click', function () { openColorModal('card'); });
+    $('btnColorBtn').addEventListener('click', function () { openColorModal('button'); });
+    $('colorCloseBtn').addEventListener('click', closeColorModal);
+    $('colorModal').addEventListener('click', function (ev) { if (ev.target === this) closeColorModal(); });
+    $('colorSaveBtn').addEventListener('click', function () {
+      persistThemeState(); applyThemeState(); closeColorModal();
+      setMsg('外观颜色已应用。', 'ok');
     });
-    $('uiBgClear').addEventListener('click', function(){
-      try { localStorage.removeItem('flymewin_ui_bg_img'); } catch (e) { }
-      applyUiBackground();
+    $('colorCustom').addEventListener('input', function () { setThemeColor(this.value); });
+    $('colorChooseImage').addEventListener('click', function () { $('colorImageInput').click(); });
+    $('colorImageInput').addEventListener('change', function () {
+      var f = this.files && this.files[0]; this.value = '';
+      compressThemeImage(f, function (data) {
+        themeState.bgImage = data; persistThemeState(); applyThemeState(); renderColorModal();
+        $('colorMsg').textContent = '背景图片已应用';
+      }, function (msg) { $('colorMsg').textContent = msg; });
     });
-    applyUiBackground();
+    $('colorClearImage').addEventListener('click', function () {
+      themeState.bgImage = ''; persistThemeState(); applyThemeState(); renderColorModal();
+    });
+    Array.prototype.forEach.call($('cardColorTabs').querySelectorAll('button'), function (b) {
+      b.addEventListener('click', function () { themeCardSlot = Number(b.dataset.slot) || 0; renderColorModal(); });
+    });
+    $('opacityToggleBtn').addEventListener('click', function () {
+      syncOpacityModal();
+      $('opacityModal').classList.remove('hidden');
+    });
+    $('opacityModalClose').addEventListener('click', function () { $('opacityModal').classList.add('hidden'); });
+    $('opacityModal').addEventListener('click', function (ev) { if (ev.target === this) $('opacityModal').classList.add('hidden'); });
+    bindThemeSlider('cardOpacity', 'cardOpacity', 'cardOpacityVal', false);
+    bindThemeSlider('btnOpacity', 'btnOpacity', 'btnOpacityVal', false);
+    bindThemeSlider('textOpacity', 'textOpacity', 'textOpacityVal', false);
+    bindThemeSlider('blurAmount', 'blurAmount', 'blurAmountVal', true);
+    bindThemeSlider('modalOpacity', 'modalOpacity', 'modalOpacityVal', false);
+    bindThemeSlider('modalBtnOpacity', 'modalBtnOpacity', 'modalBtnOpacityVal', false);
+    bindThemeSlider('modalBlur', 'modalBlur', 'modalBlurVal', true);
+    bindThemeSlider('modalTextOpacity', 'modalTextOpacity', 'modalTextOpacityVal', false);
   }
 
   function initDrawers() {
@@ -1068,7 +1460,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', function(){
-    var ranges = ['hotSize','hotW','hotH','activation','hotResponseMs','hintAlpha','hotX','hotY','hapticStrength','animScale','winW','winH','winMarginX','winMarginY','letterX','letterY','letterW','letterH','letterSize','letterSpacing','letterWeight','fanRadius','letterBgAlpha'];
+    var ranges = ['hotSize','hotW','hotH','activation','hotResponseMs','hintAlpha','hotX','hotY','hapticStrength','animScale','winW','winH','winMarginX','winMarginY','letterX','letterY','letterW','letterH','letterSize','letterSpacing','letterWeight','fanRadius','letterBgAlpha','summonBlur','summonOpacity','hubOpacity','panelOpacity','fontScale','dragSpring'];
     ranges.forEach(function(id){ $(id).addEventListener('input', updateLabels); });
     Array.prototype.forEach.call(document.querySelectorAll('.fold-title'), function(btn){
       btn.addEventListener('click', function(){
@@ -1080,7 +1472,7 @@
         btn.textContent = (fold.classList.contains('collapsed') ? '▸ ' : '▾ ') + base;
       });
     });
-    initUiBackground();
+    initTheme();
     $('addPreset').addEventListener('click', openAppPicker);
     $('pickerClose').addEventListener('click', closeAppPicker);
     $('pickerSearch').addEventListener('input', function(){ renderAppPicker(this.value); });

@@ -63,6 +63,13 @@ public final class Config {
     public String letterColor = "#FFFFFF";
     public boolean letterAutoContrast = true;
     public float fanRadius = 180f;    // dp from the corner to fan icons
+    public float summonBlur = 22f;    // dp backdrop blur while the hub is summoned (0..60)
+    public int summonOpacity = 62;    // 0..100, maps to the backdrop dim strength
+    public int hubOpacity = 100;      // 20..100, opacity of the hub controls
+    public int panelOpacity = 96;     // 20..100, opacity of panel/preview cards
+    public float fontScale = 1f;      // 0.75..1.5, scales hub/panel text
+    public int dragSpring = 65;       // 0..100, drag lag + rebound strength
+    public boolean hotPressAnim = true; // corner press/ripple animation
     public boolean autoStart = true;
     public final List<Preset> presets = new ArrayList<>();
 
@@ -153,6 +160,13 @@ public final class Config {
             c.letterColor = normalizeColor(o.optString("letterColor", c.letterColor));
             c.letterAutoContrast = o.optBoolean("letterAutoContrast", true);
             c.fanRadius = clamp(o.optDouble("fanRadius", c.fanRadius), 60f, 420f);
+            c.summonBlur = clamp(o.optDouble("summonBlur", c.summonBlur), 0f, 60f);
+            c.summonOpacity = (int) clamp(o.optInt("summonOpacity", c.summonOpacity), 0f, 100f);
+            c.hubOpacity = (int) clamp(o.optInt("hubOpacity", c.hubOpacity), 20f, 100f);
+            c.panelOpacity = (int) clamp(o.optInt("panelOpacity", c.panelOpacity), 20f, 100f);
+            c.fontScale = clamp(o.optDouble("fontScale", c.fontScale), 0.75f, 1.5f);
+            c.dragSpring = (int) clamp(o.optInt("dragSpring", c.dragSpring), 0f, 100f);
+            c.hotPressAnim = o.optBoolean("hotPressAnim", true);
             c.autoStart = o.optBoolean("autoStart", c.autoStart);
             JSONArray arr = o.optJSONArray("presets");
             if (arr != null) {
@@ -250,6 +264,13 @@ public final class Config {
             o.put("letterColor", letterColor);
             o.put("letterAutoContrast", letterAutoContrast);
             o.put("fanRadius", fanRadius);
+            o.put("summonBlur", summonBlur);
+            o.put("summonOpacity", summonOpacity);
+            o.put("hubOpacity", hubOpacity);
+            o.put("panelOpacity", panelOpacity);
+            o.put("fontScale", fontScale);
+            o.put("dragSpring", dragSpring);
+            o.put("hotPressAnim", hotPressAnim);
             o.put("autoStart", autoStart);
             JSONArray arr = new JSONArray();
             for (Preset p : presets) {

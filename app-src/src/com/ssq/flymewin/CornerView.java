@@ -1,5 +1,6 @@
 package com.ssq.flymewin;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -16,6 +17,8 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 
 import java.util.Collections;
 
@@ -51,6 +54,19 @@ public final class CornerView extends View {
     private final Rect srcRect = new Rect();
     private final RectF dstRect = new RectF();
     private final RectF oval = new RectF();
+    private final RectF roundRectTmp = new RectF();
+    private int shapeW = -1;
+    private int shapeH = -1;
+    private String shapeStyle = "";
+    private RadialGradient glowShader;
+    private int glowBaseColor = 0;
+    private int glowRadius = 0;
+    private int glowCx = 0;
+    private int glowCy = 0;
+    private float pressScale = 1f;
+    private ValueAnimator pressAnim;
+    private float rippleT = 1f;
+    private ValueAnimator rippleAnim;
     private Bitmap hotImage;
     private boolean down;
     private boolean active;
@@ -87,6 +103,10 @@ public final class CornerView extends View {
 
     public void setConfig(Config config) {
         this.config = config;
+        if (config != null && shapeStyle != null && !shapeStyle.equals(config.hotStyle)) {
+            shapeW = -1;
+            shapeH = -1;
+        }
         invalidate();
     }
 
@@ -114,8 +134,12 @@ public final class CornerView extends View {
     }
 
     private void buildShape(int w, int h) {
-        shapePath.reset();
         String style = config.hotStyle;
+        if (w == shapeW && h == shapeH && style.equals(shapeStyle) && !shapePath.isEmpty()) return;
+        shapeW = w;
+        shapeH = h;
+        shapeStyle = style;
+        shapePath.reset();
         if ("arc".equals(style)) {
             if (corner == 0) {
                 oval.set(-w, 0, w, 2f * h);
@@ -133,10 +157,12 @@ public final class CornerView extends View {
             shapePath.close();
         } else if ("pill".equals(style)) {
             float r = Math.min(w, h) / 2f;
-            shapePath.addRoundRect(new RectF(0, 0, w, h), r, r, Path.Direction.CW);
+            roundRectTmp.set(0, 0, w, h);
+            shapePath.addRoundRect(roundRectTmp, r, r, Path.Direction.CW);
         } else if ("roundrect".equals(style)) {
             float r = Math.min(Math.min(w, h) / 2f, 18f * density);
-            shapePath.addRoundRect(new RectF(0, 0, w, h), r, r, Path.Direction.CW);
+            roundRectTmp.set(0, 0, w, h);
+            shapePath.addRoundRect(roundRectTmp, r, r, Path.Direction.CW);
         } else {
             float r = Math.min(w, h) / 2f - 1f * density;
             shapePath.addCircle(w / 2f, h / 2f, Math.max(1f, r), Path.Direction.CW);
@@ -151,24 +177,37 @@ public final class CornerView extends View {
         if (w <= 0 || h <= 0 || config == null) return;
         if (config.hotHidden) return;
         buildShape(w, h);
+        boolean animate = config.hotPressAnim;
+        float sc = animate ? pressScale : 1f;
+        if (Math.abs(sc - 1f) > 0.0005f) {
+            canvas.save();
+            canvas.scale(sc, sc, w / 2f, h / 2f);
+        }
         int base = Config.colorInt(config.hotColor, Color.WHITE);
         if (!featuresEnabled) base = Color.rgb(148, 163, 184);
         float hint = config.hintAlpha * (featuresEnabled ? 1f : 0.4f);
         float alpha = Math.max(0.15f, Math.min(0.85f, 0.25f + hint));
         if (down || active) alpha = Math.min(1f, alpha + 0.22f);
 
-        float gx = w / 2f;
-        float gy = h / 2f;
-        if ("arc".equals(config.hotStyle)) {
-            gx = corner == 0 ? 0f : w;
-            gy = h;
+        int gx = Math.round("arc".equals(config.hotStyle) ? (corner == 0 ? 0f : w) : w / 2f);
+        int gy = Math.round("arc".equals(config.hotStyle) ? h : h / 2f);
+        int radius = Math.max(w, h);
+        int shaderRadius = Math.round(radius * 1.35f);
+        if (glowShader == null || glowBaseColor != base || glowRadius != shaderRadius
+                || glowCx != gx || glowCy != gy) {
+            glowShader = new RadialGradient(gx, gy, shaderRadius,
+                    Color.argb(255, Color.red(base), Color.green(base), Color.blue(base)),
+                    Color.TRANSPARENT, Shader.TileMode.CLAMP);
+            glowBaseColor = base;
+            glowRadius = shaderRadius;
+            glowCx = gx;
+            glowCy = gy;
         }
-        float radius = Math.max(w, h);
-        int halo = Color.argb(Math.round(Math.min(0.5f, 0.12f + hint * 0.9f) * 255f),
-                Color.red(base), Color.green(base), Color.blue(base));
-        glow.setShader(new RadialGradient(gx, gy, radius * 1.35f, halo, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        glow.setShader(glowShader);
+        glow.setAlpha(Math.round(Math.min(0.5f, 0.12f + hint * 0.9f) * 255f));
         canvas.drawCircle(gx, gy, radius * 1.35f, glow);
         glow.setShader(null);
+        glow.setAlpha(255);
 
         if (hotImage != null && !hotImage.isRecycled()) {
             int bw = hotImage.getWidth();
@@ -195,6 +234,15 @@ public final class CornerView extends View {
         stroke.setColor(Color.argb(Math.round((down || active ? 0.95f : 0.7f) * 255f),
                 Color.red(base), Color.green(base), Color.blue(base)));
         canvas.drawPath(shapePath, stroke);
+        if (animate && rippleT < 1f) {
+            float rt = Math.max(0f, Math.min(1f, rippleT));
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeWidth((2.2f - 1.2f * rt) * density);
+            stroke.setColor(Color.argb(Math.round(0.55f * (1f - rt) * 255f),
+                    Color.red(base), Color.green(base), Color.blue(base)));
+            canvas.drawCircle(gx, gy, (0.42f + 0.62f * rt) * Math.max(w, h), stroke);
+        }
+        if (Math.abs(sc - 1f) > 0.0005f) canvas.restore();
     }
 
     private boolean hit(float x, float y, int w, int h) {
@@ -227,6 +275,7 @@ public final class CornerView extends View {
                 down = true;
                 active = false;
                 action = -1;
+                pressTo(0.92f, 110L, new DecelerateInterpolator(2f));
                 downX = ev.getRawX();
                 downY = ev.getRawY();
                 downTime = SystemClock.uptimeMillis();
@@ -250,6 +299,8 @@ public final class CornerView extends View {
                         return true;
                     }
                     active = true;
+                    pressTo(0.86f, 120L, new DecelerateInterpolator(2f));
+                    startRipple();
                     action = (dx > Math.abs(dy) * 0.55f) ? config.diagAction : config.upAction;
                     if (action != Config.ACTION_NONE) {
                         listener.onDragStart(corner, action, rawX, rawY);
@@ -303,10 +354,54 @@ public final class CornerView extends View {
         return super.onTouchEvent(ev);
     }
 
+    private void pressTo(float target, long duration, android.animation.TimeInterpolator interpolator) {
+        if (config == null || !config.hotPressAnim) {
+            pressScale = 1f;
+            return;
+        }
+        if (pressAnim != null) pressAnim.cancel();
+        pressAnim = ValueAnimator.ofFloat(pressScale, target);
+        pressAnim.setDuration(Math.max(50L, Math.round(duration * Math.max(0.4f, config.animScale))));
+        pressAnim.setInterpolator(interpolator);
+        pressAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator animation) {
+                pressScale = (Float) animation.getAnimatedValue();
+                postInvalidateOnAnimation();
+            }
+        });
+        pressAnim.start();
+    }
+
+    private void startRipple() {
+        if (config == null || !config.hotPressAnim) return;
+        if (rippleAnim != null) rippleAnim.cancel();
+        rippleT = 0f;
+        rippleAnim = ValueAnimator.ofFloat(0f, 1f);
+        rippleAnim.setDuration(Math.max(120L, Math.round(300L * Math.max(0.4f, config.animScale))));
+        rippleAnim.setInterpolator(new DecelerateInterpolator(1.6f));
+        rippleAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator animation) {
+                rippleT = (Float) animation.getAnimatedValue();
+                postInvalidateOnAnimation();
+            }
+        });
+        rippleAnim.start();
+    }
+
     private void reset() {
         down = false;
         active = false;
         action = -1;
+        pressTo(1f, 240L, new OvershootInterpolator(2.0f));
         invalidate();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (pressAnim != null) pressAnim.cancel();
+        if (rippleAnim != null) rippleAnim.cancel();
+        super.onDetachedFromWindow();
     }
 }

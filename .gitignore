@@ -1,0 +1,4 @@
+app-src/build/
+app-src/assets/
+app-src/gen/
+dist/
