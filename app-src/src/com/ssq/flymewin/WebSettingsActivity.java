@@ -46,10 +46,36 @@ public final class WebSettingsActivity extends Activity {
                 public boolean shouldOverrideUrlLoading(WebView view, String url) {
                     return handleUrl(url == null ? "" : url);
                 }
+                @Override
+                public void onPageFinished(final WebView view, String url) {
+                    view.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                view.evaluateJavascript("(function(){try{return 'title='+document.title+' cards='+document.querySelectorAll('#app>.card').length+' pages='+document.querySelectorAll('.page-modal').length+' save='+(document.getElementById('saveBtn')?1:0)+' status='+(document.getElementById('statusMeta')?document.getElementById('statusMeta').textContent:'null')+' msg='+(document.getElementById('msg')?document.getElementById('msg').className:'null')+' modals='+document.querySelectorAll('.modal').length+' fn='+typeof setMsg+' shell='+typeof shell+' err='+(window.__pageErrors?window.__pageErrors.join('~'):'nohook')}catch(e){return 'ERR:'+e}})()", new ValueCallback<String>() {
+                                    @Override
+                                    public void onReceiveValue(String v) {
+                                        android.util.Log.i("FlymeWinWeb", "PAGEINFO " + v);
+                                    }
+                                });
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }, 8000);
+                }
             });
             web.addJavascriptInterface(new Bridge(), "ksu");
             web.setWebChromeClient(new WebChromeClient() {
-                @Override
+                            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+                try {
+                    android.util.Log.i("FlymeWinWeb", (m.message() == null ? "" : m.message()) + " @" + m.lineNumber());
+                } catch (Throwable ignored) {
+                }
+                return true;
+            }
+
+@Override
                 public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                                  FileChooserParams params) {
                     if (filePathCallback != null) filePathCallback.onReceiveValue(null);

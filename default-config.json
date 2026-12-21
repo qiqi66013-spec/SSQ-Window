@@ -82,5 +82,6 @@
   "panelOpacity": 96,
   "fontScale": 1.0,
   "dragSpring": 65,
-  "hotPressAnim": true
+  "hotPressAnim": true,
+  "autoUpdate": false
 }

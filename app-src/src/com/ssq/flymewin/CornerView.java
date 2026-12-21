@@ -40,6 +40,8 @@ public final class CornerView extends View {
         void onTap(int corner, float rawX, float rawY);
 
         void onTripleTap(int corner);
+
+        void onPressState(int corner, boolean down, boolean active);
     }
 
     private Config config;
@@ -70,6 +72,12 @@ public final class CornerView extends View {
     private Bitmap hotImage;
     private boolean down;
     private boolean active;
+    private boolean touchOnly;
+    private float lastRawX;
+    private float lastRawY;
+    private float lastDx;
+    private float lastDy;
+    private Runnable pendingActivate;
     private int action = -1;
     private float downX;
     private float downY;
@@ -120,10 +128,33 @@ public final class CornerView extends View {
         invalidate();
     }
 
+    /** 透明手势条模式：窗口只负责接收贴边手势，不绘制任何内容。 */
+    public void setTouchOnly(boolean only) {
+        if (touchOnly != only) {
+            touchOnly = only;
+            invalidate();
+        }
+    }
+
+    /** 手势条收到按压时，同步给可视热区做弹性/波纹反馈。 */
+    public void setMirrorPress(boolean isDown, boolean isActive) {
+        if (down == isDown && active == isActive) return;
+        boolean wasActive = active;
+        down = isDown;
+        active = isActive;
+        if (isDown) {
+            pressTo(isActive ? 0.86f : 0.92f, 110L, new DecelerateInterpolator(2f));
+            if (isActive && !wasActive) startRipple();
+        } else {
+            pressTo(1f, 240L, new OvershootInterpolator(2.0f));
+        }
+        invalidate();
+    }
+
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        if (w > 0 && h > 0) {
+        if (touchOnly && w > 0 && h > 0) {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, w, h)));
@@ -172,6 +203,7 @@ public final class CornerView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        if (touchOnly) return;
         int w = getWidth();
         int h = getHeight();
         if (w <= 0 || h <= 0 || config == null) return;
@@ -246,6 +278,7 @@ public final class CornerView extends View {
     }
 
     private boolean hit(float x, float y, int w, int h) {
+        if (touchOnly) return x >= 0 && x <= w && y >= 0 && y <= h;
         String style = config.hotStyle;
         if ("arc".equals(style)) {
             float cx = corner == 0 ? 0f : w;
@@ -279,6 +312,11 @@ public final class CornerView extends View {
                 downX = ev.getRawX();
                 downY = ev.getRawY();
                 downTime = SystemClock.uptimeMillis();
+                lastRawX = downX;
+                lastRawY = downY;
+                lastDx = 0f;
+                lastDy = 0f;
+                if (listener != null) listener.onPressState(corner, true, false);
                 invalidate();
                 return true;
             }
@@ -291,21 +329,31 @@ public final class CornerView extends View {
                 float dist = (float) Math.sqrt(dx * dx + dy * dy);
                 if (dist > 8f * density) tapHandler.removeCallbacks(resolveTap);
                 if (!featuresEnabled) return true;
+                lastRawX = rawX;
+                lastRawY = rawY;
+                lastDx = dx;
+                lastDy = dy;
                 float activation = Math.max(config.activation * density,
                         android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop());
                 if (!active && dist > activation) {
                     long needDelay = config.hotResponseEnabled ? config.hotResponseMs : 0L;
-                    if (SystemClock.uptimeMillis() - downTime < needDelay) {
+                    long elapsed = SystemClock.uptimeMillis() - downTime;
+                    if (elapsed < needDelay) {
+                        // 旧逻辑在响应时间内滑够距离会直接丢掉起手；改为延迟到时间到后自动激活。
+                        if (pendingActivate == null) {
+                            pendingActivate = new Runnable() {
+                                @Override
+                                public void run() {
+                                    pendingActivate = null;
+                                    if (!down || active || !featuresEnabled) return;
+                                    activateGesture(lastRawX, lastRawY, lastDx, lastDy);
+                                }
+                            };
+                            tapHandler.postDelayed(pendingActivate, Math.max(1L, needDelay - elapsed));
+                        }
                         return true;
                     }
-                    active = true;
-                    pressTo(0.86f, 120L, new DecelerateInterpolator(2f));
-                    startRipple();
-                    action = (dx > Math.abs(dy) * 0.55f) ? config.diagAction : config.upAction;
-                    if (action != Config.ACTION_NONE) {
-                        listener.onDragStart(corner, action, rawX, rawY);
-                    }
-                    invalidate();
+                    activateGesture(rawX, rawY, dx, dy);
                 }
                 if (active && action != Config.ACTION_NONE) {
                     listener.onDragMove(corner, action, rawX, rawY);
@@ -314,6 +362,8 @@ public final class CornerView extends View {
             }
             case MotionEvent.ACTION_UP: {
                 if (!down) return false;
+                tapHandler.removeCallbacks(pendingActivate);
+                pendingActivate = null;
                 float rawX = ev.getRawX();
                 float rawY = ev.getRawY();
                 if (active && action != Config.ACTION_NONE) {
@@ -344,6 +394,8 @@ public final class CornerView extends View {
             }
             case MotionEvent.ACTION_CANCEL: {
                 tapHandler.removeCallbacks(resolveTap);
+                tapHandler.removeCallbacks(pendingActivate);
+                pendingActivate = null;
                 if (active && action != Config.ACTION_NONE) {
                     listener.onDragCancel(corner, action);
                 }
@@ -352,6 +404,19 @@ public final class CornerView extends View {
             }
         }
         return super.onTouchEvent(ev);
+    }
+
+    private void activateGesture(float rawX, float rawY, float dx, float dy) {
+        if (active || !featuresEnabled || config == null) return;
+        active = true;
+        pressTo(0.86f, 120L, new DecelerateInterpolator(2f));
+        startRipple();
+        action = (dx > Math.abs(dy) * 0.55f) ? config.diagAction : config.upAction;
+        if (listener != null) {
+            listener.onPressState(corner, true, true);
+            if (action != Config.ACTION_NONE) listener.onDragStart(corner, action, rawX, rawY);
+        }
+        invalidate();
     }
 
     private void pressTo(float target, long duration, android.animation.TimeInterpolator interpolator) {
@@ -391,15 +456,19 @@ public final class CornerView extends View {
     }
 
     private void reset() {
+        boolean wasPressed = down || active;
         down = false;
         active = false;
         action = -1;
+        if (wasPressed && listener != null) listener.onPressState(corner, false, false);
         pressTo(1f, 240L, new OvershootInterpolator(2.0f));
         invalidate();
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        tapHandler.removeCallbacksAndMessages(null);
+        pendingActivate = null;
         if (pressAnim != null) pressAnim.cancel();
         if (rippleAnim != null) rippleAnim.cancel();
         super.onDetachedFromWindow();

@@ -60,12 +60,18 @@ public final class OverlayService extends Service implements CornerView.Listener
     private boolean hubAdded;
     private boolean hubTouchable;
 
-    private CornerView leftView;
-    private CornerView rightView;
-    private WindowManager.LayoutParams leftParams;
-    private WindowManager.LayoutParams rightParams;
-    private boolean leftAdded;
-    private boolean rightAdded;
+    private CornerView leftVisual;
+    private CornerView rightVisual;
+    private CornerView leftHandle;
+    private CornerView rightHandle;
+    private WindowManager.LayoutParams leftVisualParams;
+    private WindowManager.LayoutParams rightVisualParams;
+    private WindowManager.LayoutParams leftHandleParams;
+    private WindowManager.LayoutParams rightHandleParams;
+    private boolean leftVisualAdded;
+    private boolean rightVisualAdded;
+    private boolean leftHandleAdded;
+    private boolean rightHandleAdded;
 
     private int screenW;
     private int screenH;
@@ -256,6 +262,7 @@ public final class OverlayService extends Service implements CornerView.Listener
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         p.gravity = Gravity.BOTTOM | (corner == 0 ? Gravity.LEFT : Gravity.RIGHT);
@@ -269,90 +276,193 @@ public final class OverlayService extends Service implements CornerView.Listener
         return p;
     }
 
+    /** 贴屏幕边缘的透明手势触发条：只占热区靠边的一小条，其余热区点击直接穿透给下层应用。 */
+    private WindowManager.LayoutParams handleParams(int corner) {
+        boolean circleStyle = "circle".equals(config.hotStyle);
+        float baseW = circleStyle ? config.hotSize : config.hotW;
+        float baseH = circleStyle ? config.hotSize : config.hotH;
+        float wDp;
+        float hDp;
+        if (!featuresEnabled) {
+            // 手势关闭时只保留很小的三击恢复条，尽量避免影响下层点击。
+            wDp = Math.max(10f, Math.min(12f, baseW * 0.25f));
+            hDp = Math.max(28f, Math.min(48f, baseH));
+        } else if (config.hotHidden) {
+            // 隐藏热区：只在屏幕边缘保留一条窄触发带，其余区域完全不拦截点击。
+            wDp = Math.max(11f, Math.min(14f, baseW * 0.25f));
+            hDp = baseH;
+        } else {
+            wDp = Math.max(14f, Math.min(18f, baseW * 0.30f));
+            hDp = baseH;
+        }
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+                Math.max(1, dp(wDp)), Math.max(1, dp(hDp)),
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT);
+        p.gravity = Gravity.BOTTOM | (corner == 0 ? Gravity.LEFT : Gravity.RIGHT);
+        p.x = 0;
+        p.y = dp(config.hotY);
+        p.setTitle("FlymeWin-Handle-" + (corner == 0 ? "L" : "R"));
+        preferHighRefresh(p);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+        return p;
+    }
+
     private void addCorners() {
         removeCorners();
         Bitmap hotBmp = decodeImage(config.hotImage);
         if (hub != null) hub.setLetterBgImage(decodeImage(config.letterBgImage));
-        if (config.triggerLeft) addLeftCorner(hotBmp);
-        if (config.triggerRight) addRightCorner(hotBmp);
+        if (gameBlocked) return;
+        if (config.triggerLeft) {
+            addVisualCorner(0, hotBmp);
+            addHandleCorner(0);
+        }
+        if (config.triggerRight) {
+            addVisualCorner(1, hotBmp);
+            addHandleCorner(1);
+        }
     }
 
     private void refreshCorners() {
         if (hub != null) hub.setLetterBgImage(decodeImage(config.letterBgImage));
         Bitmap hotBmp = decodeImage(config.hotImage);
-        if (config.triggerLeft) {
-            if (!leftAdded || leftView == null) {
-                addLeftCorner(hotBmp);
-            } else {
-                leftView.setConfig(config);
-                leftView.setHotImage(hotBmp);
-                leftView.setFeaturesEnabled(featuresEnabled);
-                leftParams = cornerParams(0);
-                try {
-                    wm.updateViewLayout(leftView, leftParams);
-                } catch (Throwable t) {
-                    removeViewQuietly(leftView);
-                    leftAdded = false;
-                    leftView = null;
-                    addLeftCorner(hotBmp);
-                }
-            }
-        } else if (leftAdded && leftView != null) {
-            removeViewQuietly(leftView);
-            leftAdded = false;
-            leftView = null;
+        if (gameBlocked) {
+            removeCorners();
+            return;
         }
-        if (config.triggerRight) {
-            if (!rightAdded || rightView == null) {
-                addRightCorner(hotBmp);
-            } else {
-                rightView.setConfig(config);
-                rightView.setHotImage(hotBmp);
-                rightView.setFeaturesEnabled(featuresEnabled);
-                rightParams = cornerParams(1);
-                try {
-                    wm.updateViewLayout(rightView, rightParams);
-                } catch (Throwable t) {
-                    removeViewQuietly(rightView);
-                    rightAdded = false;
-                    rightView = null;
-                    addRightCorner(hotBmp);
-                }
+        refreshCornerSide(0, hotBmp);
+        refreshCornerSide(1, hotBmp);
+    }
+
+    private void refreshCornerSide(int corner, Bitmap hotBmp) {
+        boolean want = corner == 0 ? config.triggerLeft : config.triggerRight;
+        if (!want) {
+            removeVisualCorner(corner);
+            removeHandleCorner(corner);
+            return;
+        }
+        CornerView visual = corner == 0 ? leftVisual : rightVisual;
+        boolean visualAdded = corner == 0 ? leftVisualAdded : rightVisualAdded;
+        if (!visualAdded || visual == null) {
+            addVisualCorner(corner, hotBmp);
+        } else {
+            visual.setConfig(config);
+            visual.setHotImage(hotBmp);
+            visual.setFeaturesEnabled(featuresEnabled);
+            WindowManager.LayoutParams p = cornerParams(corner);
+            try {
+                wm.updateViewLayout(visual, p);
+                if (corner == 0) leftVisualParams = p;
+                else rightVisualParams = p;
+            } catch (Throwable t) {
+                removeVisualCorner(corner);
+                addVisualCorner(corner, hotBmp);
             }
-        } else if (rightAdded && rightView != null) {
-            removeViewQuietly(rightView);
-            rightAdded = false;
-            rightView = null;
+        }
+        CornerView handle = corner == 0 ? leftHandle : rightHandle;
+        boolean handleAdded = corner == 0 ? leftHandleAdded : rightHandleAdded;
+        if (!handleAdded || handle == null) {
+            addHandleCorner(corner);
+        } else {
+            handle.setConfig(config);
+            handle.setFeaturesEnabled(featuresEnabled);
+            WindowManager.LayoutParams p = handleParams(corner);
+            try {
+                wm.updateViewLayout(handle, p);
+                if (corner == 0) leftHandleParams = p;
+                else rightHandleParams = p;
+            } catch (Throwable t) {
+                removeHandleCorner(corner);
+                addHandleCorner(corner);
+            }
         }
     }
 
-    private void addLeftCorner(Bitmap hotBmp) {
-        leftParams = cornerParams(0);
-        leftView = new CornerView(this, config, 0, this);
-        leftView.setHotImage(hotBmp);
-        leftView.setFeaturesEnabled(featuresEnabled);
+    private void addVisualCorner(int corner, Bitmap hotBmp) {
+        if (gameBlocked) return;
+        if (corner == 0 ? leftVisualAdded : rightVisualAdded) return;
+        CornerView v = new CornerView(this, config, corner, this);
+        v.setTouchOnly(false);
+        v.setHotImage(hotBmp);
+        v.setFeaturesEnabled(featuresEnabled);
+        WindowManager.LayoutParams p = cornerParams(corner);
         try {
-            wm.addView(leftView, leftParams);
-            leftAdded = true;
+            wm.addView(v, p);
+            if (corner == 0) {
+                leftVisual = v;
+                leftVisualParams = p;
+                leftVisualAdded = true;
+            } else {
+                rightVisual = v;
+                rightVisualParams = p;
+                rightVisualAdded = true;
+            }
         } catch (Throwable t) {
-            leftAdded = false;
-            leftView = null;
-            Log.w(TAG, "add left corner: " + t);
+            Log.w(TAG, "add visual corner " + corner + ": " + t);
         }
     }
 
-    private void addRightCorner(Bitmap hotBmp) {
-        rightParams = cornerParams(1);
-        rightView = new CornerView(this, config, 1, this);
-        rightView.setHotImage(hotBmp);
-        rightView.setFeaturesEnabled(featuresEnabled);
+    private void addHandleCorner(int corner) {
+        if (gameBlocked || config == null) return;
+        if (corner == 0 ? leftHandleAdded : rightHandleAdded) return;
+        CornerView v = new CornerView(this, config, corner, this);
+        v.setTouchOnly(true);
+        v.setFeaturesEnabled(featuresEnabled);
+        WindowManager.LayoutParams p = handleParams(corner);
         try {
-            wm.addView(rightView, rightParams);
-            rightAdded = true;
+            wm.addView(v, p);
+            if (corner == 0) {
+                leftHandle = v;
+                leftHandleParams = p;
+                leftHandleAdded = true;
+            } else {
+                rightHandle = v;
+                rightHandleParams = p;
+                rightHandleAdded = true;
+            }
         } catch (Throwable t) {
-            rightAdded = false;
-            rightView = null;
-            Log.w(TAG, "add right corner: " + t);
+            Log.w(TAG, "add handle " + corner + ": " + t);
+        }
+    }
+
+    private void removeVisualCorner(int corner) {
+        CornerView v = corner == 0 ? leftVisual : rightVisual;
+        boolean added = corner == 0 ? leftVisualAdded : rightVisualAdded;
+        if (added && v != null) removeViewQuietly(v);
+        if (corner == 0) {
+            leftVisual = null;
+            leftVisualAdded = false;
+            leftVisualParams = null;
+        } else {
+            rightVisual = null;
+            rightVisualAdded = false;
+            rightVisualParams = null;
+        }
+    }
+
+    private void removeHandleCorner(int corner) {
+        CornerView v = corner == 0 ? leftHandle : rightHandle;
+        boolean added = corner == 0 ? leftHandleAdded : rightHandleAdded;
+        if (added && v != null) {
+            try {
+                wm.removeViewImmediate(v);
+            } catch (Throwable t) {
+                removeViewQuietly(v);
+            }
+        }
+        if (corner == 0) {
+            leftHandle = null;
+            leftHandleAdded = false;
+            leftHandleParams = null;
+        } else {
+            rightHandle = null;
+            rightHandleAdded = false;
+            rightHandleParams = null;
         }
     }
 
@@ -375,22 +485,10 @@ public final class OverlayService extends Service implements CornerView.Listener
     }
 
     private void removeCorners() {
-        if (leftAdded && leftView != null) {
-            try {
-                wm.removeView(leftView);
-            } catch (Throwable ignored) {
-            }
-        }
-        if (rightAdded && rightView != null) {
-            try {
-                wm.removeView(rightView);
-            } catch (Throwable ignored) {
-            }
-        }
-        leftAdded = false;
-        rightAdded = false;
-        leftView = null;
-        rightView = null;
+        removeVisualCorner(0);
+        removeVisualCorner(1);
+        removeHandleCorner(0);
+        removeHandleCorner(1);
     }
 
     private void showLaunchScrim() {
@@ -643,12 +741,17 @@ public final class OverlayService extends Service implements CornerView.Listener
             }
             int onRail = hub.letterIndexAt(rawX, rawY);
             if (onRail >= 0) {
-                // Released on the rail: close the rail. If this letter has exactly one app,
-                // open it immediately as a small window.
+                // 松在字母条上：只有一个应用时保持原来的“直接小窗打开”；多个应用时进入
+                // Niagara 风格的可交互字母栏（Hub 变成可触摸窗口），可以继续点字母或应用。
                 String letter = String.valueOf(AppRepo.LETTERS.charAt(onRail));
                 AppRepo.App single = hub.singleAppForLetter(letter);
-                hideHub();
-                if (single != null) launchWindow(single, hub.presetForPkg(single.pkg), corner, false);
+                if (single != null) {
+                    hideHub();
+                    launchWindow(single, hub.presetForPkg(single.pkg), corner, false);
+                    return;
+                }
+                hub.showLetterRail(corner, letter);
+                showHub(true);
                 return;
             }
             // Released outside the rail and the app list: close everything.
@@ -665,34 +768,37 @@ public final class OverlayService extends Service implements CornerView.Listener
 
     @Override
     public void onTap(int corner, final float rawX, final float rawY) {
-        // The overlay itself does nothing on a tap, but the tap must not be lost. Temporarily
-        // remove the hot zones, inject the tap at the same point, then restore them. Without
-        // removing our touchable window first, the injected tap would hit the hot zone again.
         if (tapping) return;
         tapping = true;
-        removeCorners();
         final int x = Math.round(rawX);
         final int y = Math.round(rawY);
+        // 只移除这一侧贴边触发条；可视热区（不可触摸窗口）保持不动，不闪烁。
+        removeHandleCorner(corner);
+        final int tapCorner = corner;
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    Thread.sleep(40);
+                    Thread.sleep(20);
                 } catch (InterruptedException ignored) {
                 }
-                Shell.Result r = Shell.appProcess(OverlayService.this, "tap " + x + " " + y, 1800);
-                if (!r.ok() || !r.out.contains("OK tap")) {
-                    Shell.exec("input tap " + x + " " + y, 2000);
-                }
+                // input tap 单次约 30ms；不再启动 app_process 导致 400ms+ 延迟。
+                Shell.exec("input tap " + x + " " + y, 1500);
                 main.postDelayed(new Runnable() {
                     @Override
                     public void run() {
+                        addHandleCorner(tapCorner);
                         tapping = false;
-                        addCorners();
                     }
-                }, 90);
+                }, 55);
             }
         }, "flymewin-tap").start();
+    }
+
+    @Override
+    public void onPressState(int corner, boolean down, boolean active) {
+        CornerView visual = corner == 0 ? leftVisual : rightVisual;
+        if (visual != null) visual.setMirrorPress(down, active);
     }
 
     @Override
@@ -701,9 +807,8 @@ public final class OverlayService extends Service implements CornerView.Listener
         if (prefs != null) {
             prefs.edit().putBoolean("enabled", featuresEnabled).apply();
         }
-        if (leftView != null) leftView.setFeaturesEnabled(featuresEnabled);
-        if (rightView != null) rightView.setFeaturesEnabled(featuresEnabled);
         if (!featuresEnabled) hideHub();
+        refreshCorners();
         try {
             Toast.makeText(this, featuresEnabled ? "热区手势已开启" : "热区手势已关闭，再次三击恢复",
                     Toast.LENGTH_SHORT).show();

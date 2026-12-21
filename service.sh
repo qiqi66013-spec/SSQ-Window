@@ -9,4 +9,5 @@ MODDIR=${0%/*}
     done
     sleep 3
     [ -f "$MODDIR/webui.sh" ] && sh "$MODDIR/webui.sh" boot
+[ -f "$MODDIR/webui.sh" ] && sh "$MODDIR/webui.sh" auto-update-daemon &
 ) >/dev/null 2>&1 &

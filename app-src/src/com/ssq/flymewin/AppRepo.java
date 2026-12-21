@@ -12,6 +12,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.nio.charset.Charset;
+import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -63,7 +64,6 @@ public final class AppRepo {
                 if (ri.activityInfo == null || ri.activityInfo.applicationInfo == null) continue;
                 String pkg = ri.activityInfo.packageName;
                 if (self.equals(pkg)) continue;
-                if (found.containsKey(pkg)) continue;
                 App a = new App();
                 a.pkg = pkg;
                 a.cls = ri.activityInfo.name;
@@ -78,9 +78,12 @@ public final class AppRepo {
             }
         }
         List<App> sorted = new ArrayList<>(found.values());
+        final Collator collator = Collator.getInstance(Locale.CHINA);
         Collections.sort(sorted, new Comparator<App>() {
             @Override
             public int compare(App a, App b) {
+                int c = collator.compare(a.label == null ? "" : a.label, b.label == null ? "" : b.label);
+                if (c != 0) return c;
                 return a.label.compareToIgnoreCase(b.label);
             }
         });
@@ -125,6 +128,11 @@ public final class AppRepo {
     public synchronized List<App> byInitial(String letter) {
         List<App> l = byInitial.get(letter);
         return l == null ? Collections.<App>emptyList() : new ArrayList<>(l);
+    }
+
+    public synchronized int countByInitial(String letter) {
+        List<App> l = byInitial.get(letter);
+        return l == null ? 0 : l.size();
     }
 
     public synchronized String appsJson() {

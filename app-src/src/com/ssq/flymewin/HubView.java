@@ -104,7 +104,15 @@ public final class HubView extends View {
     private float railW;
     private float railH;
     private float cellH;
+    private float slotStep;
+    private float railSpacing;
+    private float railAnchorY;
     private float letterSizePx;
+    private float letterPulse = 0f;
+    private ValueAnimator letterPulseAnim;
+    private float panelSwap = 1f;
+    private ValueAnimator panelSwapAnim;
+    private boolean railTouch;
     private Typeface letterTypeface;
     private String letterTypefaceFamily = "";
     private int letterTypefaceWeight = -1;
@@ -208,7 +216,7 @@ public final class HubView extends View {
         if (mode == MODE_FAN_DRAG || mode == MODE_FAN_TOUCH) buildFan();
         else if (mode == MODE_LETTER_DRAG || mode == MODE_LETTER_RAIL || mode == MODE_APP_PANEL) {
             buildRail();
-            if (mode == MODE_APP_PANEL || (mode == MODE_LETTER_DRAG && selectedLetter >= 0)) buildPanel();
+            if (mode == MODE_APP_PANEL || selectedLetter >= 0) buildPanel();
         }
     }
 
@@ -246,6 +254,7 @@ public final class HubView extends View {
         panelOverscroll = 0f;
         int idx = letterAt(fx, fy);
         selectedLetter = idx >= 0 ? idx : -1;
+        if (idx >= 0) railAnchorY = clampAnchor(fy);
         pressedRow = -1;
         pressedSmall = -1;
         dragInPanel = false;
@@ -276,19 +285,64 @@ public final class HubView extends View {
         this.mode = MODE_LETTER_RAIL;
         dragLagX = 0f;
         dragLagY = 0f;
+        railTouch = false;
         buildRail();
-        selectedLetter = initial == null ? -1 : LETTERS.indexOf(initial);
+        int idx = initial == null ? -1 : LETTERS.indexOf(initial);
+        selectedLetter = idx >= 0 ? idx : -1;
+        if (selectedLetter >= 0) {
+            railAnchorY = clampAnchor(slotAnchorForIndex(selectedLetter));
+            setPanelData(String.valueOf(LETTERS.charAt(selectedLetter)));
+        }
         pressedLetter = -1;
-        animateIn(160, false);
+        pressedRow = -1;
+        pressedSmall = -1;
+        if (anim < 0.9f) animateIn(160, false);
+        else { anim = 1f; invalidate(); }
     }
 
     private void setPanelData(String letter) {
-        this.panelLetter = letter == null ? "" : letter;
+        String next = letter == null ? "" : letter;
+        boolean changed = !next.equals(this.panelLetter);
+        this.panelLetter = next;
         this.panelApps = repo == null ? new ArrayList<AppRepo.App>() : repo.byInitial(panelLetter);
         this.panelScroll = 0f;
         this.panelScrolling = false;
         this.pressedRow = -1;
+        this.pressedSmall = -1;
         buildPanel();
+        if (changed) startPanelSwap();
+    }
+
+    private void startPanelSwap() {
+        if (panelSwapAnim != null) panelSwapAnim.cancel();
+        panelSwap = 0f;
+        panelSwapAnim = ValueAnimator.ofFloat(0f, 1f);
+        panelSwapAnim.setDuration(Math.max(70L, (long) (170 * Math.max(0.4f, config.animScale))));
+        panelSwapAnim.setInterpolator(new DecelerateInterpolator(2.1f));
+        panelSwapAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator animation) {
+                panelSwap = (Float) animation.getAnimatedValue();
+                postInvalidateOnAnimation();
+            }
+        });
+        panelSwapAnim.start();
+    }
+
+    private void pulseLetter() {
+        if (letterPulseAnim != null) letterPulseAnim.cancel();
+        letterPulse = 0f;
+        letterPulseAnim = ValueAnimator.ofFloat(0f, 1f);
+        letterPulseAnim.setDuration(Math.max(90L, (long) (230 * Math.max(0.4f, config.animScale))));
+        letterPulseAnim.setInterpolator(new OvershootInterpolator(2.4f));
+        letterPulseAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator animation) {
+                letterPulse = (Float) animation.getAnimatedValue();
+                postInvalidateOnAnimation();
+            }
+        });
+        letterPulseAnim.start();
     }
 
     public void showPanel(String letter) {
@@ -299,6 +353,9 @@ public final class HubView extends View {
         this.mode = MODE_APP_PANEL;
         this.panelLetter = letter == null ? "" : letter;
         this.selectedLetter = LETTERS.indexOf(panelLetter);
+        if (selectedLetter >= 0) railAnchorY = clampAnchor(slotAnchorForIndex(selectedLetter));
+        this.pressedLetter = -1;
+        this.railTouch = false;
         this.panelScroll = 0f;
         this.panelOverscroll = 0f;
         this.panelScrolling = false;
@@ -340,10 +397,12 @@ public final class HubView extends View {
         } else if (mode == MODE_LETTER_DRAG) {
             int idx = letterAt(fx, fy);
             if (idx >= 0) {
+                railAnchorY = clampAnchor(fy);
                 if (idx != selectedLetter) {
                     selectedLetter = idx;
                     setPanelData(String.valueOf(LETTERS.charAt(idx)));
                     haptic();
+                    pulseLetter();
                 }
                 dragInPanel = false;
                 pressedRow = -1;
@@ -420,11 +479,16 @@ public final class HubView extends View {
         stopAnim();
         if (panelAnimator != null) panelAnimator.cancel();
         if (pulseAnim != null) pulseAnim.cancel();
+        if (letterPulseAnim != null) { letterPulseAnim.cancel(); letterPulseAnim = null; }
+        if (panelSwapAnim != null) { panelSwapAnim.cancel(); panelSwapAnim = null; }
         if (scrollSpringAnim != null) {
             scrollSpringAnim.cancel();
             scrollSpringAnim = null;
         }
         selectPulse = 0f;
+        letterPulse = 0f;
+        panelSwap = 1f;
+        railTouch = false;
         dragLagX = 0f;
         dragLagY = 0f;
         panelOverscroll = 0f;
@@ -524,35 +588,59 @@ public final class HubView extends View {
             maxHeight = H - startY - 4f * density;
             height = Math.min(Math.max(height, 80f * density), maxHeight);
         }
-        cellH = height / n;
+        cellH = height / Math.max(1, n);
         float fontMul = config == null ? 1f : Math.max(0.75f, Math.min(1.5f, config.fontScale));
-        letterSizePx = Math.min(config.letterSize * fontMul * scaledDensity, cellH * 0.78f);
+        letterSizePx = Math.max(10f * density, config.letterSize * fontMul * scaledDensity);
+        railSpacing = config == null ? 2f * density : Math.max(0f, config.letterSpacing * density);
+        // Niagara 风格滚动字母索引：字距决定每个字母的槽高，选中字母跟随指尖，全部 27 个字母沿窄栏滚动出现。
+        slotStep = Math.max(letterSizePx * 1.12f + railSpacing, 18f * density);
         railW = config.letterW > 0f ? config.letterW * density
                 : Math.max(letterSizePx * 1.9f, 40f * density);
         railX = corner == 0 ? config.letterX * density : W - config.letterX * density - railW;
         railX = Math.max(0f, Math.min(W - railW, railX));
         railY = startY;
         railH = height;
+        if (selectedLetter >= 0) railAnchorY = clampAnchor(railAnchorY > 0f ? railAnchorY : slotAnchorForIndex(selectedLetter));
+        else railAnchorY = clampAnchor(railY + railH * 0.5f);
         updateGestureExclusion();
         for (int i = 0; i < n; i++) {
             Slot s = new Slot();
             s.label = LETTERS.charAt(i);
             s.text = String.valueOf(s.label);
             s.x = railX;
-            s.y = railY + i * cellH;
+            s.y = railY + i * (railH / n);
             s.w = railW;
             s.h = cellH;
             slots.add(s);
         }
     }
 
+    private float slotAnchorForIndex(int idx) {
+        int n = LETTERS.length();
+        if (n <= 1) return railY + railH * 0.5f;
+        float frac = Math.max(0f, Math.min(1f, idx / (float) (n - 1)));
+        return railY + frac * railH;
+    }
+
+    private float clampAnchor(float y) {
+        float half = Math.min(railH * 0.45f, Math.max(16f * density, letterSizePx * 0.62f));
+        if (railH <= half * 2f) return railY + railH * 0.5f;
+        return clampF(y, railY + half, railY + railH - half);
+    }
+
     private int letterAt(float x, float y) {
         if (slots.isEmpty()) return -1;
         if (x < railX || x > railX + railW) return -1;
         if (y < railY || y > railY + railH) return -1;
-        int idx = (int) ((y - railY) / cellH);
-        if (idx < 0 || idx >= slots.size()) return -1;
-        return idx;
+        float t = (y - railY) / Math.max(1f, railH);
+        int idx = Math.round(t * (LETTERS.length() - 1));
+        return Math.max(0, Math.min(LETTERS.length() - 1, idx));
+    }
+
+    private int appCountForLetter(String letter) {
+        if (repo == null || letter == null) return 0;
+        if (panelLetter != null && panelLetter.equals(letter)) return panelApps.size();
+        return repo.countByInitial(letter);
     }
 
     private void updateGestureExclusion() {
@@ -580,7 +668,7 @@ public final class HubView extends View {
         float panelH = headerH + maxRows * rowH + 2 * pad;
         float x = corner == 0 ? railX + railW + 8f * density : railX - 8f * density - panelW;
         x = Math.max(8f * density, Math.min(W - 8f * density - panelW, x));
-        float letterCenter = railY + (Math.max(0, selectedLetter) + 0.5f) * cellH;
+        float letterCenter = clampAnchor(railAnchorY);
         float y = letterCenter - panelH / 2f;
         y = Math.max(12f * density, Math.min(H - 12f * density - panelH, y));
         panelRect.set(x, y, x + panelW, y + panelH);
@@ -766,9 +854,16 @@ public final class HubView extends View {
                     return true;
                 }
                 if (mode == MODE_LETTER_RAIL) {
-                    pressedLetter = letterAt(x, y);
-                    if (pressedLetter >= 0) {
-                        selectedLetter = pressedLetter;
+                    railTouch = true;
+                    int li = letterAt(x, y);
+                    pressedLetter = li;
+                    if (li >= 0) {
+                        railAnchorY = clampAnchor(y);
+                        if (li != selectedLetter) {
+                            selectedLetter = li;
+                            pulseLetter();
+                            setPanelData(String.valueOf(LETTERS.charAt(li)));
+                        }
                         haptic();
                     }
                     invalidate();
@@ -785,7 +880,19 @@ public final class HubView extends View {
                     scrollStart = panelScroll;
                     panelScrolling = false;
                     int li = letterAt(x, y);
-                    pressedLetter = (pressedRow < 0 && li >= 0) ? li : -1;
+                    railTouch = (pressedRow < 0 && li >= 0);
+                    if (railTouch) {
+                        pressedLetter = li;
+                        railAnchorY = clampAnchor(y);
+                        if (li != selectedLetter) {
+                            selectedLetter = li;
+                            pulseLetter();
+                            setPanelData(String.valueOf(LETTERS.charAt(li)));
+                            haptic();
+                        }
+                    } else {
+                        pressedLetter = -1;
+                    }
                     return true;
                 }
                 return true;
@@ -796,15 +903,35 @@ public final class HubView extends View {
                 }
                 if (mode == MODE_LETTER_RAIL) {
                     int li = letterAt(x, y);
-                    if (li >= 0 && li != pressedLetter) {
-                        pressedLetter = li;
-                        selectedLetter = li;
-                        haptic();
-                        invalidate();
+                    if (li >= 0) {
+                        railAnchorY = clampAnchor(y);
+                        if (li != selectedLetter) {
+                            selectedLetter = li;
+                            pressedLetter = li;
+                            pulseLetter();
+                            setPanelData(String.valueOf(LETTERS.charAt(li)));
+                            haptic();
+                        }
                     }
+                    invalidate();
                     return true;
                 }
                 if (mode == MODE_APP_PANEL) {
+                    if (railTouch) {
+                        int li = letterAt(x, y);
+                        if (li >= 0) {
+                            railAnchorY = clampAnchor(y);
+                            if (li != selectedLetter) {
+                                selectedLetter = li;
+                                pressedLetter = li;
+                                pulseLetter();
+                                setPanelData(String.valueOf(LETTERS.charAt(li)));
+                                haptic();
+                            }
+                        }
+                        invalidate();
+                        return true;
+                    }
                     if (Math.abs(y - downY) > 8f * density) {
                         panelScrolling = true;
                         pressedSmall = -1;
@@ -839,7 +966,6 @@ public final class HubView extends View {
                 if (mode == MODE_LETTER_RAIL) {
                     int idx = letterAt(x, y);
                     if (idx < 0) {
-                        // Slid outside the rail: close it.
                         fireDismiss();
                         return true;
                     }
@@ -855,6 +981,18 @@ public final class HubView extends View {
                     return true;
                 }
                 if (mode == MODE_APP_PANEL) {
+                    if (railTouch) {
+                        railTouch = false;
+                        int li = letterAt(x, y);
+                        pressedLetter = -1;
+                        if (li >= 0) {
+                            haptic();
+                            showPanel(String.valueOf(LETTERS.charAt(li)));
+                        } else {
+                            fireDismiss();
+                        }
+                        return true;
+                    }
                     if (panelScrolling && Math.abs(panelOverscroll) > 0.01f) {
                         springPanelOverscroll(260L);
                     }
@@ -886,6 +1024,7 @@ public final class HubView extends View {
                     springPanelOverscroll(240L);
                 }
                 panelScrolling = false;
+                railTouch = false;
                 if (mode == MODE_FAN_TOUCH) pressedFan = -1;
                 if (mode == MODE_LETTER_RAIL) pressedLetter = -1;
                 if (mode == MODE_APP_PANEL) {
@@ -957,8 +1096,11 @@ public final class HubView extends View {
             drawFan(canvas, alpha);
         } else {
             drawRail(canvas, alpha);
-            if (mode == MODE_APP_PANEL || (mode == MODE_LETTER_DRAG && selectedLetter >= 0)) {
+            if (mode == MODE_APP_PANEL || ((mode == MODE_LETTER_DRAG || mode == MODE_LETTER_RAIL) && selectedLetter >= 0)) {
                 drawPanel(canvas);
+            }
+            if (mode == MODE_LETTER_DRAG || mode == MODE_LETTER_RAIL) {
+                drawLetterBubble(canvas, alpha);
             }
         }
         if (dragging) drawFingerHalo(canvas, alpha);
@@ -1157,6 +1299,7 @@ public final class HubView extends View {
         if (slots.isEmpty()) return;
         text.setTypeface(letterTypeface());
         float a = Math.max(0f, Math.min(1f, anim)) * controlOpacity();
+        if (a <= 0.001f) return;
         float pad = 5f * density;
         tmp.set(railX - pad, railY - pad, railX + railW + pad, railY + railH + pad);
         float bgAlpha = Math.max(0f, Math.min(1f, config.letterBgAlpha / 100f)) * a;
@@ -1190,87 +1333,133 @@ public final class HubView extends View {
             stroke.setColor(Color.argb(Math.round(0.12f * a * 255f), 255, 255, 255));
             canvas.drawRoundRect(tmp, 20f * density, 20f * density, stroke);
         }
+
         int letterText = Config.colorInt(config.letterColor, Color.WHITE);
         if (config.letterAutoContrast) {
             int bg = Config.colorInt(config.letterBgColor, 0xFF1A1E28);
             double lum = (0.299 * Color.red(bg) + 0.587 * Color.green(bg) + 0.114 * Color.blue(bg)) / 255.0;
             letterText = lum > 0.55 ? Color.BLACK : Color.WHITE;
         }
+        int n = slots.size();
+        boolean wheel = selectedLetter >= 0;
+        float anchor = clampAnchor(railAnchorY);
+        canvas.save();
+        canvas.clipRect(railX - pad, railY - pad, railX + railW + pad, railY + railH + pad);
+        if (wheel) {
+            float glowRadius = Math.max(railW * 0.52f, letterSizePx * 0.72f);
+            fill.setColor(Color.argb(Math.round((0.17f + 0.08f * letterPulse) * a * 255f),
+                    Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
+            canvas.drawCircle(railX + railW / 2f, anchor, glowRadius, fill);
+        }
         text.setTextAlign(Paint.Align.CENTER);
-        for (int i = 0; i < slots.size(); i++) {
-            Slot s = slots.get(i);
-            boolean sel = i == selectedLetter || i == pressedLetter;
-            if (sel) {
-                float hl = railX <= 0.5f ? 0f : s.x + 4f * density;
-                float hr = railX + railW >= W - 0.5f ? W : s.x + s.w - 4f * density;
-                tmp.set(hl, s.y + 1f * density, hr, s.y + s.h - 1f * density);
-                fill.setColor(Color.argb(Math.round(0.24f * a * 255f), 96, 182, 255));
-                canvas.drawRoundRect(tmp, 12f * density, 12f * density, fill);
+        text.setShadowLayer(6f * density, 0f, 2f * density, 0xAA000000);
+        float edgeSpan = Math.max(1f, railH * 0.16f);
+        for (int i = 0; i < n; i++) {
+            float cy;
+            float near = 0f;
+            boolean sel;
+            if (wheel) {
+                cy = anchor + (i - selectedLetter) * slotStep;
+                if (cy < railY - slotStep * 0.8f || cy > railY + railH + slotStep * 0.8f) continue;
+                int dd = Math.abs(i - selectedLetter);
+                near = clampF(1f - dd / 4.5f, 0f, 1f);
+                sel = i == selectedLetter || i == pressedLetter;
+            } else {
+                cy = railY + (i + 0.5f) * (railH / Math.max(1, n));
+                sel = i == pressedLetter;
             }
-            float size = letterSizePx * (sel ? 1.22f : 1f);
-            text.setTextSize(size);
+            float edge = Math.min(clampF((cy - railY) / edgeSpan, 0f, 1f),
+                    clampF((railY + railH - cy) / edgeSpan, 0f, 1f));
+            String letter = slots.get(i).text;
+            int count = appCountForLetter(letter);
+            float fs;
+            if (wheel) {
+                fs = sel ? letterSizePx * (1.28f + 0.05f * letterPulse)
+                        : letterSizePx * (0.78f + 0.14f * near);
+            } else {
+                fs = Math.min(letterSizePx, Math.max(10f * density, railH / Math.max(1, n) * 1.15f));
+            }
+            float alphaMul = sel ? 1f : (wheel ? (0.30f + 0.58f * near) : 1f);
+            if (!sel) alphaMul *= edge;
+            if (count == 0) alphaMul *= 0.42f;
+            float la = clampF(a * alphaMul, 0f, 1f);
+            if (la <= 0.01f) continue;
+            text.setTextSize(Math.max(8f * density, fs));
             if (sel) {
-                text.setColor(Color.argb(Math.round(0.96f * a * 255f),
+                text.setColor(Color.argb(Math.round(0.98f * a * 255f),
                         Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
             } else {
-                text.setColor(Color.argb(Math.round(0.95f * a * 255f),
+                text.setColor(Color.argb(Math.round(0.94f * la * 255f),
                         Color.red(letterText), Color.green(letterText), Color.blue(letterText)));
             }
             text.getFontMetrics(fm);
-            float ty = s.y + (s.h - (fm.ascent + fm.descent)) / 2f;
-            canvas.drawText(s.text == null ? String.valueOf(s.label) : s.text, s.x + s.w / 2f, ty, text);
+            float ty = cy - (fm.ascent + fm.descent) / 2f;
+            canvas.drawText(letter, railX + railW / 2f, ty, text);
         }
+        text.clearShadowLayer();
+        canvas.restore();
     }
 
-    private void drawLetterPreview(Canvas canvas, float alpha) {
-        int idx = mode == MODE_LETTER_DRAG ? selectedLetter : pressedLetter;
-        if (idx < 0 || idx >= LETTERS.length()) return;
-        String letter = String.valueOf(LETTERS.charAt(idx));
-        AppRepo.App app = topAppForLetter(letter);
-        if (app == null) return;
+    /** Niagara 风格大字母气泡：跟随选中字母，显示该字母下的应用数量。 */
+    private void drawLetterBubble(Canvas canvas, float alpha) {
+        if (selectedLetter < 0 || selectedLetter >= LETTERS.length()) return;
+        if (mode != MODE_LETTER_DRAG && mode != MODE_LETTER_RAIL) return;
+        String letter = String.valueOf(LETTERS.charAt(selectedLetter));
+        int count = appCountForLetter(letter);
         float a = Math.max(0f, Math.min(1f, anim)) * controlOpacity();
-        float w = Math.min(206f * density, Math.max(140f * density, W - railW - 26f * density));
-        float h = 58f * density;
-        float x = corner == 0 ? railX + railW + 10f * density : railX - 10f * density - w;
-        x = Math.max(8f * density, Math.min(W - 8f * density - w, x));
-        float y = railY + (idx + 0.5f) * cellH - h / 2f;
-        y = Math.max(12f * density, Math.min(H - 12f * density - h, y));
-        tmp.set(x, y, x + w, y + h);
-        fill.setColor(CARD);
-        fill.setAlpha(Math.round(cardOpacity() * a * 255f));
-        canvas.drawRoundRect(tmp, 16f * density, 16f * density, fill);
+        if (a <= 0.01f) return;
+        float r = Math.max(25f * density, Math.min(letterSizePx * 0.82f, 40f * density));
+        float bx = corner == 0 ? railX + railW + r + 12f * density : railX - r - 12f * density;
+        bx = Math.max(r + 6f * density, Math.min(W - r - 6f * density, bx));
+        float by = clampF(railAnchorY, r + 18f * density, H - r - 24f * density);
+        float rr = r * (0.90f + 0.10f * Math.min(1f, a)) * (1f + 0.05f * letterPulse);
+        fill.setColor(Color.argb(Math.round(0.16f * a * 255f),
+                Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
+        canvas.drawCircle(bx, by, rr * 1.32f, fill);
+        fill.setColor(Color.argb(Math.round(0.93f * a * cardOpacity() * 255f), 22, 27, 38));
+        canvas.drawCircle(bx, by, rr, fill);
         stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeWidth(1f * density);
-        stroke.setColor(Color.argb(Math.round(0.16f * a * 255f), 255, 255, 255));
-        canvas.drawRoundRect(tmp, 16f * density, 16f * density, stroke);
-        float ir = 18f * density;
-        float ix = x + 12f * density;
-        float iy = y + h / 2f;
-        if (app.bitmap != null) {
-            iconTmp.set(Math.round(ix), Math.round(iy - ir), Math.round(ix + 2 * ir), Math.round(iy + ir));
-            canvas.drawBitmap(app.bitmap, null, iconTmp, iconPaint);
-        }
-        float tx = ix + 2 * ir + 9f * density;
-        text.setTypeface(uiTypeface);
-        text.setTextAlign(Paint.Align.LEFT);
-        text.setTextSize(sp(13f));
-        text.setColor(Color.argb(Math.round(a * 255f), 255, 255, 255));
+        stroke.setStrokeWidth(1.4f * density);
+        stroke.setColor(Color.argb(Math.round(0.78f * a * 255f),
+                Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
+        canvas.drawCircle(bx, by, rr, stroke);
+        text.setTypeface(letterTypeface());
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTextSize(Math.min(letterSizePx * 1.25f, rr * 1.10f));
+        text.setColor(Color.argb(Math.round((count > 0 ? 1f : 0.48f) * a * 255f),
+                Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
+        text.setShadowLayer(5f * density, 0f, 2f * density, 0x99000000);
         text.getFontMetrics(fm);
-        canvas.drawText(ellipsize(app.label, text, w - (tx - x) - 8f * density),
-                tx, y + h * 0.43f, text);
-        text.setTextSize(sp(10f));
-        text.setColor(Color.argb(Math.round(0.72f * a * 255f), 96, 182, 255));
-        String tip = mode == MODE_LETTER_DRAG ? "松手打开 · 侧滑选应用" : "点按打开 · 侧滑列表";
-        canvas.drawText(tip, tx, y + h * 0.72f, text);
+        canvas.drawText(letter, bx, by - (fm.ascent + fm.descent) / 2f, text);
+        text.clearShadowLayer();
+        String label = count > 0 ? (count + " 个应用") : "暂无应用";
+        text.setTypeface(uiTypeface);
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTextSize(Math.max(9f * density, sp(10.5f)));
+        text.getFontMetrics(fm);
+        float pillW = text.measureText(label) + 16f * density;
+        float pillH = 20f * density;
+        float py = Math.min(H - 8f * density - pillH, by + rr + 7f * density);
+        tmp.set(bx - pillW / 2f, py, bx + pillW / 2f, py + pillH);
+        fill.setColor(Color.argb(Math.round(0.90f * a * cardOpacity() * 255f), 22, 27, 38));
+        canvas.drawRoundRect(tmp, pillH / 2f, pillH / 2f, fill);
+        text.setColor(Color.argb(Math.round(0.88f * a * 255f), 235, 244, 255));
+        canvas.drawText(label, bx, py + pillH / 2f - (fm.ascent + fm.descent) / 2f, text);
     }
 
     private void drawPanel(Canvas canvas) {
         if (panelRect.isEmpty()) return;
         float visibility = Math.max(0f, Math.min(1f, anim));
         float a = Math.max(0f, Math.min(1f, panelAnim)) * visibility * controlOpacity();
-        float shift = (1f - Math.max(0f, Math.min(1f, panelAnim))) * 16f * density * (corner == 0 ? 1f : -1f);
+        float ap = Math.max(0f, Math.min(1f, panelAnim));
+        float shift = (1f - ap) * 16f * density * (corner == 0 ? 1f : -1f);
+        float scale = 0.97f + 0.03f * ap;
         canvas.save();
+        float pivotX = corner == 0 ? panelRect.left : panelRect.right;
+        float pivotY = panelRect.centerY();
         canvas.translate(shift, panelOverscroll);
+        canvas.scale(scale, scale, pivotX, pivotY);
+
         tmp.set(panelRect);
         fill.setColor(CARD);
         fill.setAlpha(Math.round(cardOpacity() * a * 255f));
@@ -1282,29 +1471,59 @@ public final class HubView extends View {
 
         float pad = 10f * density;
         float headerH = 30f * density;
-        // Header
+
+        // Niagara 视觉：卡片底部的大号字母水印
+        clipPath.reset();
+        clipPath.addRoundRect(tmp, 18f * density, 18f * density, Path.Direction.CW);
+        canvas.save();
+        canvas.clipPath(clipPath);
+        text.setTypeface(letterTypeface());
+        text.setTextAlign(corner == 0 ? Paint.Align.RIGHT : Paint.Align.LEFT);
+        text.setTextSize(sp(92f));
+        text.setColor(Color.argb(Math.round(0.065f * a * 255f), 255, 255, 255));
+        text.getFontMetrics(fm);
+        float wx = corner == 0 ? panelRect.right - 10f * density : panelRect.left + 10f * density;
+        canvas.drawText(panelLetter, wx, panelRect.bottom - 8f * density - fm.descent, text);
+        canvas.restore();
+
+        // 顶栏：圆形字母徽标 + 应用数量
+        float br = 11f * density;
+        float bcx = panelRect.left + pad + br + 2f * density;
+        float bcy = panelRect.top + pad + headerH * 0.5f;
+        fill.setColor(Color.argb(Math.round(0.20f * a * 255f),
+                Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
+        canvas.drawCircle(bcx, bcy, br, fill);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(1.1f * density);
+        stroke.setColor(Color.argb(Math.round(0.80f * a * 255f),
+                Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
+        canvas.drawCircle(bcx, bcy, br, stroke);
+        text.setTypeface(letterTypeface());
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTextSize(sp(14f));
+        text.setColor(Color.argb(Math.round(a * 255f), 255, 255, 255));
+        text.getFontMetrics(fm);
+        canvas.drawText(panelLetter, bcx, bcy - (fm.ascent + fm.descent) / 2f, text);
         text.setTypeface(uiTypeface);
         text.setTextAlign(Paint.Align.LEFT);
-        text.setTextSize(sp(17f));
-        text.setColor(Color.argb(Math.round(a * 255f), 96, 182, 255));
-        float hx = panelRect.left + pad + 2f * density;
-        float hty = panelRect.top + pad + headerH * 0.55f;
+        text.setTextSize(sp(12f));
+        text.setColor(Color.argb(Math.round(0.84f * a * 255f), 235, 244, 255));
         text.getFontMetrics(fm);
-        hty -= (fm.ascent + fm.descent) / 2f;
-        canvas.drawText(panelLetter, hx, hty, text);
-        float lw = text.measureText(panelLetter);
-        text.setTextSize(sp(11f));
-        text.setColor(Color.argb(Math.round(0.6f * a * 255f), 255, 255, 255));
-        canvas.drawText(" 开头的应用", hx + lw, hty, text);
+        canvas.drawText(panelApps.size() + " 个应用", bcx + br + 8f * density,
+                bcy - (fm.ascent + fm.descent) / 2f, text);
 
         float contentTop = panelRect.top + pad + headerH;
         float contentBottom = panelRect.bottom - pad;
+        float swap = clampF(panelSwap, 0f, 1f);
+        float swapY = (1f - swap) * 10f * density;
+        float ca = a * (0.42f + 0.58f * swap);
         canvas.save();
         canvas.clipRect(panelRect.left + 1f, contentTop, panelRect.right - 1f, contentBottom);
+        canvas.translate(0f, swapY);
         if (panelApps.isEmpty()) {
             text.setTextAlign(Paint.Align.CENTER);
             text.setTextSize(sp(12f));
-            text.setColor(Color.argb(Math.round(0.7f * a * 255f), 255, 255, 255));
+            text.setColor(Color.argb(Math.round(0.7f * ca * 255f), 255, 255, 255));
             canvas.drawText("没有以 " + panelLetter + " 开头的应用",
                     panelRect.centerX(), contentTop + rowH * 0.55f, text);
         } else {
@@ -1317,7 +1536,7 @@ public final class HubView extends View {
                 if (pressed) {
                     tmp.set(panelRect.left + 6f * density, top + 2f * density,
                             panelRect.right - 6f * density, top + rowH - 2f * density);
-                    fill.setColor(Color.argb(Math.round(0.16f * a * 255f), 255, 255, 255));
+                    fill.setColor(Color.argb(Math.round(0.16f * ca * 255f), 255, 255, 255));
                     canvas.drawRoundRect(tmp, 10f * density, 10f * density, fill);
                 }
                 float ir = 15f * density;
@@ -1338,33 +1557,34 @@ public final class HubView extends View {
                 float tx = ix + 2 * ir + 8f * density;
                 text.setTextAlign(Paint.Align.LEFT);
                 text.setTextSize(sp(13f));
-                text.setColor(Color.argb(Math.round(0.96f * a * 255f), 255, 255, 255));
+                text.setColor(Color.argb(Math.round(0.96f * ca * 255f), 255, 255, 255));
                 text.getFontMetrics(fm);
                 float ty = iy - (fm.ascent + fm.descent) / 2f;
                 float maxW = (corner == 0 ? panelRect.right - 6f * density : bx1 - 6f * density) - tx;
                 canvas.drawText(ellipsize(app.label, text, Math.max(30f * density, maxW)), tx, ty, text);
-                // On the left corner the "小窗" button sits in front of the app name; on the
-                // right corner it stays on the right. Releasing elsewhere opens fullscreen.
                 float by1 = iy - 14f * density;
                 float by2 = iy + 14f * density;
                 tmp.set(bx1, by1, bx2, by2);
                 boolean btnPressed = i == pressedSmall && !panelScrolling;
-                fill.setColor(Color.argb(Math.round((btnPressed ? 0.55f : 0.2f) * a * 255f), 96, 182, 255));
+                fill.setColor(Color.argb(Math.round((btnPressed ? 0.55f : 0.2f) * ca * 255f),
+                        Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
                 canvas.drawRoundRect(tmp, 14f * density, 14f * density, fill);
                 if (btnPressed) {
                     stroke.setStyle(Paint.Style.STROKE);
                     stroke.setStrokeWidth(1.4f * density);
-                    stroke.setColor(Color.argb(Math.round(0.85f * a * 255f), 96, 182, 255));
+                    stroke.setColor(Color.argb(Math.round(0.85f * ca * 255f),
+                            Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
                     canvas.drawRoundRect(tmp, 14f * density, 14f * density, stroke);
                 }
                 text.setTextAlign(Paint.Align.CENTER);
                 text.setTextSize(sp(10f));
-                text.setColor(Color.argb(Math.round(0.95f * a * 255f), 96, 182, 255));
+                text.setColor(Color.argb(Math.round(0.95f * ca * 255f),
+                        Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)));
                 canvas.drawText("小窗", (bx1 + bx2) / 2f, ty + 1f * density, text);
             }
         }
         canvas.restore();
-        // Thin scroll indicator when the list overflows.
+        // 滚动条
         if (panelMaxScroll > 0 && panelApps.size() > 0) {
             float trackTop = contentTop + 2f * density;
             float trackH = contentBottom - contentTop - 4f * density;

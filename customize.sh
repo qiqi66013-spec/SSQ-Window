@@ -18,7 +18,7 @@ if [ ! -s "$DATA/config.json" ] && [ -s "$MODPATH/default-config.json" ]; then
     chmod 600 "$DATA/config.json"
 fi
 
-ui_print "SSQ小窗 v1.21"
+ui_print "SSQ小窗 v1.22"
 ui_print "正在安装角落小窗组件…"
 install_apk() {
     [ -f "$APK" ] || return 1

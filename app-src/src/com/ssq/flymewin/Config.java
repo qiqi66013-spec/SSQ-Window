@@ -71,6 +71,7 @@ public final class Config {
     public int dragSpring = 65;       // 0..100, drag lag + rebound strength
     public boolean hotPressAnim = true; // corner press/ripple animation
     public boolean autoStart = true;
+    public boolean autoUpdate = false;
     public final List<Preset> presets = new ArrayList<>();
 
     public static final class Preset {
@@ -168,6 +169,7 @@ public final class Config {
             c.dragSpring = (int) clamp(o.optInt("dragSpring", c.dragSpring), 0f, 100f);
             c.hotPressAnim = o.optBoolean("hotPressAnim", true);
             c.autoStart = o.optBoolean("autoStart", c.autoStart);
+        c.autoUpdate = o.optBoolean("autoUpdate", false);
             JSONArray arr = o.optJSONArray("presets");
             if (arr != null) {
                 for (int i = 0; i < arr.length() && i < 8; i++) {
@@ -272,6 +274,7 @@ public final class Config {
             o.put("dragSpring", dragSpring);
             o.put("hotPressAnim", hotPressAnim);
             o.put("autoStart", autoStart);
+        o.put("autoUpdate", autoUpdate);
             JSONArray arr = new JSONArray();
             for (Preset p : presets) {
                 if (p.pkg == null || p.pkg.length() == 0) continue;

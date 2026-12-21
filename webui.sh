@@ -13,6 +13,11 @@ APPS="$DATA/apps.json"
 ICONS="$DATA/icons.json"
 PKG=com.ssq.flymewin
 ACT="$PKG/.StartActivity"
+UPDATE_LOCK="$DATA/.update.lock"
+UPDATE_STATUS_FILE="$DATA/update_status"
+UPDATE_RESULT_FILE="$DATA/update_result"
+UPDATE_LAST_CHECK="$DATA/update_last_check"
+REMOTE_REPO="qiqi66013-spec/SSQ-Window"
 
 mkdir -p "$DATA" 2>/dev/null
 
@@ -118,6 +123,8 @@ cmd_apply() {
     case "$b64" in
         *[!A-Za-z0-9+/=]*) echo "bad_config_encoding"; return 1 ;;
     esac
+    _old_auto=0
+    if [ -s "$CFG" ] && grep -q '"autoUpdate"[[:space:]]*:[[:space:]]*true' "$CFG" 2>/dev/null; then _old_auto=1; fi
     tmp="$CFG.tmp"
     if ! decode_b64 "$b64" > "$tmp" 2>/dev/null; then
         rm -f "$tmp"; echo "decode_failed"; return 1
@@ -125,9 +132,14 @@ cmd_apply() {
     if [ ! -s "$tmp" ] || ! grep -q '{' "$tmp" || ! grep -q '}' "$tmp"; then
         rm -f "$tmp"; echo "bad_config"; return 1
     fi
+    _new_auto=0
+    if grep -q '"autoUpdate"[[:space:]]*:[[:space:]]*true' "$tmp" 2>/dev/null; then _new_auto=1; fi
     chmod 600 "$tmp" 2>/dev/null
     mv -f "$tmp" "$CFG" 2>/dev/null || { rm -f "$tmp"; echo "write_failed"; return 1; }
     cmd_start
+    if [ "$_new_auto" = "1" ] && [ "$_old_auto" != "1" ]; then
+        spawn_auto_update
+    fi
 }
 
 cmd_install_app() {
@@ -194,6 +206,204 @@ cmd_open_overlay_settings() {
     echo "opened"
 }
 
+current_version() {
+    sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null | head -1
+}
+
+auto_update_enabled() {
+    [ -s "$CFG" ] && grep -q '"autoUpdate"[[:space:]]*:[[:space:]]*true' "$CFG" 2>/dev/null
+}
+
+fetch_url() {
+    _url=$1; _out=$2; _t=${3:-20}
+    rm -f "$_out"
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL --connect-timeout 8 -m "$_t" -o "$_out" "$_url" >/dev/null 2>&1 && [ -s "$_out" ] && return 0
+    fi
+    if [ -n "$BB" ]; then
+        "$BB" wget -q -T "$_t" -O "$_out" "$_url" >/dev/null 2>&1 && [ -s "$_out" ] && return 0
+    fi
+    wget -q -T "$_t" -O "$_out" "$_url" >/dev/null 2>&1 && [ -s "$_out" ] && return 0
+    rm -f "$_out"
+    return 1
+}
+
+ver_gt() {
+    _a=$1; _b=$2
+    [ "$_a" = "$_b" ] && return 1
+    case "$_a" in ''|*[!0-9.]*) return 1 ;; esac
+    case "$_b" in ''|*[!0-9.]*) return 1 ;; esac
+    while [ -n "$_a" ] || [ -n "$_b" ]; do
+        _x=${_a%%.*}; [ -z "$_x" ] && _x=0
+        _y=${_b%%.*}; [ -z "$_y" ] && _y=0
+        if [ "$_x" -gt "$_y" ] 2>/dev/null; then return 0; fi
+        if [ "$_x" -lt "$_y" ] 2>/dev/null; then return 1; fi
+        case "$_a" in *.*) _a=${_a#*.} ;; *) _a="" ;; esac
+        case "$_b" in *.*) _b=${_b#*.} ;; *) _b="" ;; esac
+    done
+    return 1
+}
+
+fetch_latest_version() {
+    _api="$DATA/.update_api.$$.json"
+    if ! fetch_url "https://api.github.com/repos/$REMOTE_REPO/releases/latest" "$_api" 20; then
+        rm -f "$_api"
+        return 1
+    fi
+    _ver=$(sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v\([0-9][0-9.]*\)".*/\1/p' "$_api" 2>/dev/null | head -1)
+    rm -f "$_api"
+    if [ -n "$_ver" ]; then printf '%s' "$_ver"; return 0; fi
+    return 1
+}
+
+take_update_lock() {
+    if mkdir "$UPDATE_LOCK" 2>/dev/null; then return 0; fi
+    _age=$(( $(date +%s) - $(stat -c %Y "$UPDATE_LOCK" 2>/dev/null || echo 0) ))
+    if [ "$_age" -ge 600 ]; then
+        rm -rf "$UPDATE_LOCK"
+        mkdir "$UPDATE_LOCK" 2>/dev/null && return 0
+    fi
+    return 1
+}
+
+release_update_lock() {
+    rm -rf "$UPDATE_LOCK"
+}
+
+spawn_auto_update() {
+    rm -f "$UPDATE_RESULT_FILE"
+    printf 'checking' > "$UPDATE_STATUS_FILE"
+    if [ -n "$BB" ] && [ -x "$BB" ]; then
+        "$BB" setsid sh "$MODDIR/webui.sh" do-auto-update >/dev/null 2>&1 &
+    else
+        ( sh "$MODDIR/webui.sh" do-auto-update >/dev/null 2>&1 & )
+    fi
+}
+
+cmd_check_update() {
+    _cur=$(current_version)
+    _latest=$(fetch_latest_version)
+    if [ -z "$_latest" ]; then
+        echo "error 检查更新失败（网络不可用或 API 限流）"
+        return 1
+    fi
+    date +%s > "$UPDATE_LAST_CHECK" 2>/dev/null
+    echo "current=$_cur"
+    echo "latest=$_latest"
+    if ver_gt "$_latest" "$_cur"; then echo "has_update=1"; else echo "has_update=0"; fi
+}
+
+cmd_request_auto_update() {
+    spawn_auto_update
+    echo "ok"
+}
+
+cmd_get_auto_update() {
+    if [ -s "$UPDATE_RESULT_FILE" ]; then
+        cat "$UPDATE_RESULT_FILE"
+    elif [ -s "$UPDATE_STATUS_FILE" ]; then
+        cat "$UPDATE_STATUS_FILE"
+    else
+        echo "pending"
+    fi
+}
+
+cmd_do_auto_update() {
+    if ! take_update_lock; then
+        printf 'error 已有更新任务在运行，请稍后再试' > "$UPDATE_RESULT_FILE"
+        return 1
+    fi
+    trap 'release_update_lock' 0 1 2 15
+    _cur=$(current_version)
+    rm -f "$UPDATE_RESULT_FILE"
+    printf 'checking' > "$UPDATE_STATUS_FILE"
+    _latest=$(fetch_latest_version)
+    if [ -z "$_latest" ]; then
+        printf 'error 检查更新失败（网络不可用）' > "$UPDATE_RESULT_FILE"
+        return 0
+    fi
+    date +%s > "$UPDATE_LAST_CHECK" 2>/dev/null
+    if ! ver_gt "$_latest" "$_cur"; then
+        printf 'latest %s' "$_cur" > "$UPDATE_RESULT_FILE"
+        return 0
+    fi
+    printf 'downloading %s' "$_latest" > "$UPDATE_STATUS_FILE"
+    _url="https://github.com/qiqi66013-spec/SSQ-Window/releases/download/v${_latest}/SSQ-Window-v${_latest}.zip"
+    _zip="$DATA/.update.$$.zip"
+    _dir="$DATA/.update.$$.dir"
+    rm -rf "$_dir" "$_zip"
+    mkdir -p "$_dir"
+    if ! fetch_url "$_url" "$_zip" 60; then
+        rm -rf "$_dir" "$_zip"
+        printf 'error 下载更新包失败' > "$UPDATE_RESULT_FILE"
+        return 0
+    fi
+    if [ -n "$BB" ]; then
+        "$BB" unzip -o -q "$_zip" -d "$_dir" >/dev/null 2>&1
+    else
+        unzip -o -q "$_zip" -d "$_dir" >/dev/null 2>&1
+    fi
+    rm -f "$_zip"
+    if [ ! -s "$_dir/module.prop" ] || ! grep -q '^id=flymewin' "$_dir/module.prop" 2>/dev/null || [ ! -s "$_dir/app/QingFeng.apk" ]; then
+        rm -rf "$_dir"
+        printf 'error 更新包校验失败' > "$UPDATE_RESULT_FILE"
+        return 0
+    fi
+    printf 'installing %s' "$_latest" > "$UPDATE_STATUS_FILE"
+    _backup="$DATA/.update_backup"
+    rm -rf "$_backup"
+    mkdir -p "$_backup"
+    cp -a "$MODDIR/." "$_backup/" 2>/dev/null
+    _ok=1
+    ( cd "$_dir" && for f in $(find . -type f 2>/dev/null); do
+        rel=${f#./}
+        dest="$MODDIR/$rel"
+        mkdir -p "${dest%/*}" 2>/dev/null || exit 1
+        cp -f "$f" "$dest.new.$$" 2>/dev/null || exit 1
+        mv -f "$dest.new.$$" "$dest" 2>/dev/null || exit 1
+    done ) || _ok=0
+    if [ "$_ok" != "1" ]; then
+        if [ -d "$_backup" ]; then
+            ( cd "$_backup" && for f in $(find . -type f 2>/dev/null); do
+                rel=${f#./}
+                dest="$MODDIR/$rel"
+                mkdir -p "${dest%/*}" 2>/dev/null
+                cp -f "$f" "$dest" 2>/dev/null
+            done ) >/dev/null 2>&1
+        fi
+        rm -rf "$_dir" "$_backup"
+        printf 'error 写入模块目录失败，已回滚' > "$UPDATE_RESULT_FILE"
+        return 0
+    fi
+    rm -rf "$_dir" "$_backup"
+    chmod 755 "$MODDIR"/*.sh 2>/dev/null
+    if ! pm install -r "$APK" >/dev/null 2>&1; then
+        pm uninstall "$PKG" >/dev/null 2>&1
+        pm install "$APK" >/dev/null 2>&1
+    fi
+    grant_perms
+    am force-stop "$PKG" >/dev/null 2>&1
+    sleep 1
+    cmd_start >/dev/null 2>&1
+    printf 'ok %s' "$_latest" > "$UPDATE_RESULT_FILE"
+    return 0
+}
+
+cmd_auto_update_daemon() {
+    sleep 60
+    while true; do
+        if auto_update_enabled; then
+            _now=$(date +%s)
+            _last=$(cat "$UPDATE_LAST_CHECK" 2>/dev/null || echo 0)
+            [ -n "$_last" ] || _last=0
+            if [ $((_now - _last)) -ge 21600 ]; then
+                cmd_do_auto_update >/dev/null 2>&1
+            fi
+        fi
+        sleep 1800
+    done
+}
+
 cmd=${1:-}
 case "$cmd" in
     get-config) cmd_get_config ;;
@@ -207,5 +417,10 @@ case "$cmd" in
     icons) cmd_icons ;;
     refresh-apps) cmd_refresh_apps ;;
     open-overlay-settings) cmd_open_overlay_settings ;;
+check-update) cmd_check_update ;;
+request-auto-update) cmd_request_auto_update ;;
+get-auto-update) cmd_get_auto_update ;;
+do-auto-update) cmd_do_auto_update ;;
+auto-update-daemon) cmd_auto_update_daemon ;;
     *) echo "unknown command"; exit 1 ;;
 esac
