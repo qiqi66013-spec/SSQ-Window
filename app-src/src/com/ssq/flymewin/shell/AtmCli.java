@@ -7,7 +7,12 @@ import android.os.Bundle;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 
+import java.io.RandomAccessFile;
 import java.lang.reflect.Method;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Small-window helper, executed by app_process as root:
@@ -95,6 +100,54 @@ public final class AtmCli {
             resizeTask(atm, taskId, rect);
             return "OK resize task=" + taskId + " rect=" + a[2];
         }
+        if ("swipe".equals(op)) {
+            if (a.length < 5) return "ERR swipe needs x1 y1 x2 y2 [durationMs] [holdMs]";
+            int x1 = Integer.parseInt(a[1]);
+            int y1 = Integer.parseInt(a[2]);
+            int x2 = Integer.parseInt(a[3]);
+            int y2 = Integer.parseInt(a[4]);
+            long dur = a.length > 5 ? Long.parseLong(a[5]) : 50;
+            long hold = a.length > 6 ? Long.parseLong(a[6]) : 0;
+            String se = injectSwipe(x1, y1, x2, y2, dur, hold);
+            if (se != null) return "ERR swipe " + se;
+            return "OK swipe";
+        }
+        if ("rawpath".equals(op)) {
+            // rawpath <dev> <durationMs> <rawX1> <rawY1> <rawX2> <rawY2> ...
+            if (a.length < 6) return "ERR rawpath needs dev durationMs x1 y1 x2 y2 ...";
+            String dev = a[1];
+            long dur;
+            try { dur = Long.parseLong(a[2]); } catch (Throwable t) { return "ERR bad duration"; }
+            List<int[]> pts = new ArrayList<>();
+            for (int i = 3; i + 1 < a.length; i += 2) {
+                try {
+                    pts.add(new int[]{Integer.parseInt(a[i]), Integer.parseInt(a[i + 1])});
+                } catch (Throwable t) {
+                    return "ERR bad point";
+                }
+            }
+            if (pts.size() < 2) return "ERR rawpath needs at least 2 points";
+            String se = injectRawPath(dev, pts, dur);
+            if (se != null) return "ERR rawpath " + se;
+            return "OK rawpath " + pts.size();
+        }
+        if ("path".equals(op)) {
+            if (a.length < 5) return "ERR path needs durationMs x1 y1 x2 y2 ...";
+            long dur;
+            try { dur = Long.parseLong(a[1]); } catch (Throwable t) { return "ERR bad duration"; }
+            List<int[]> pts = new ArrayList<>();
+            for (int i = 2; i + 1 < a.length; i += 2) {
+                try {
+                    pts.add(new int[]{Integer.parseInt(a[i]), Integer.parseInt(a[i + 1])});
+                } catch (Throwable t) {
+                    return "ERR bad point";
+                }
+            }
+            if (pts.size() < 2) return "ERR path needs at least 2 points";
+            String se = injectPath(pts, dur);
+            if (se != null) return "ERR path " + se;
+            return "OK path " + pts.size();
+        }
         if ("tap".equals(op)) {
             if (a.length < 3) return "ERR tap needs x y";
             int x = Integer.parseInt(a[1]);
@@ -140,6 +193,197 @@ public final class AtmCli {
             return true;
         } catch (Throwable t) {
             return false;
+        }
+    }
+
+    private static String injectSwipe(int x1, int y1, int x2, int y2, long durationMs, long holdMs) {
+        try {
+            Class<?> imCls = Class.forName("android.hardware.input.InputManager");
+            Method getInstance = imCls.getDeclaredMethod("getInstance");
+            getInstance.setAccessible(true);
+            Object im = getInstance.invoke(null);
+            if (im == null) return "no_instance";
+            Method inject = null;
+            for (Method m : imCls.getMethods()) {
+                if ("injectInputEvent".equals(m.getName())) {
+                    Class<?>[] ps = m.getParameterTypes();
+                    if (ps.length >= 1 && ps[0].getName().equals("android.view.InputEvent")) { inject = m; break; }
+                }
+            }
+            if (inject == null) return "no_inject_method";
+            inject.setAccessible(true);
+            long downTime = android.os.SystemClock.uptimeMillis();
+            MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x1, y1, 0);
+            down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            inject.invoke(im, down, 0);
+            down.recycle();
+            long dur = Math.max(16, durationMs);
+            int steps = Math.max(4, (int) (dur / 8));
+            for (int i = 1; i <= steps; i++) {
+                android.os.SystemClock.sleep(8);
+                float f = i / (float) steps;
+                MotionEvent mv = MotionEvent.obtain(downTime, android.os.SystemClock.uptimeMillis(),
+                        MotionEvent.ACTION_MOVE, x1 + (x2 - x1) * f, y1 + (y2 - y1) * f, 0);
+                mv.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                inject.invoke(im, mv, 0);
+                mv.recycle();
+            }
+            if (holdMs > 0) {
+                android.os.SystemClock.sleep(holdMs);
+                MotionEvent hold = MotionEvent.obtain(downTime, android.os.SystemClock.uptimeMillis(),
+                        MotionEvent.ACTION_MOVE, x2, y2, 0);
+                hold.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                inject.invoke(im, hold, 0);
+                hold.recycle();
+            }
+            MotionEvent up = MotionEvent.obtain(downTime, android.os.SystemClock.uptimeMillis(),
+                    MotionEvent.ACTION_UP, x2, y2, 0);
+            up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            inject.invoke(im, up, 0);
+            up.recycle();
+            return null;
+        } catch (Throwable t) {
+            return t.getClass().getSimpleName() + ":" + t.getMessage();
+        }
+    }
+
+    private static String injectPath(List<int[]> pts, long durationMs) {
+        try {
+            Class<?> imCls = Class.forName("android.hardware.input.InputManager");
+            Method getInstance = imCls.getDeclaredMethod("getInstance");
+            getInstance.setAccessible(true);
+            Object im = getInstance.invoke(null);
+            if (im == null) return "no_instance";
+            Method inject = null;
+            for (Method m : imCls.getMethods()) {
+                if ("injectInputEvent".equals(m.getName())) {
+                    Class<?>[] ps = m.getParameterTypes();
+                    if (ps.length >= 1 && ps[0].getName().equals("android.view.InputEvent")) { inject = m; break; }
+                }
+            }
+            if (inject == null) return "no_inject_method";
+            inject.setAccessible(true);
+            int n = pts.size();
+            float[] acc = new float[n];
+            float total = 0f;
+            for (int i = 1; i < n; i++) {
+                total += (float) Math.hypot(pts.get(i)[0] - pts.get(i - 1)[0], pts.get(i)[1] - pts.get(i - 1)[1]);
+                acc[i] = total;
+            }
+            if (total < 1f) return "zero_length";
+            long downTime = android.os.SystemClock.uptimeMillis();
+            int x0 = pts.get(0)[0], y0 = pts.get(0)[1];
+            MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x0, y0, 0);
+            down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            inject.invoke(im, down, 0);
+            down.recycle();
+            long dur = Math.max(16, durationMs);
+            int steps = Math.max(4, Math.min(800, (int) (dur / 8)));
+            int seg = 1;
+            for (int s = 1; s <= steps; s++) {
+                android.os.SystemClock.sleep(8);
+                float target = total * (s / (float) steps);
+                while (seg < n - 1 && acc[seg] < target) seg++;
+                int x1 = pts.get(seg - 1)[0], y1 = pts.get(seg - 1)[1];
+                int x2 = pts.get(seg)[0], y2 = pts.get(seg)[1];
+                float prev = acc[seg - 1], cur = acc[seg];
+                float f = cur > prev ? (target - prev) / (cur - prev) : 1f;
+                f = Math.max(0f, Math.min(1f, f));
+                float mx = x1 + (x2 - x1) * f, my = y1 + (y2 - y1) * f;
+                MotionEvent mv = MotionEvent.obtain(downTime, android.os.SystemClock.uptimeMillis(),
+                        MotionEvent.ACTION_MOVE, mx, my, 0);
+                mv.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                inject.invoke(im, mv, 0);
+                mv.recycle();
+            }
+            int ex = pts.get(n - 1)[0], ey = pts.get(n - 1)[1];
+            MotionEvent up = MotionEvent.obtain(downTime, android.os.SystemClock.uptimeMillis(),
+                    MotionEvent.ACTION_UP, ex, ey, 0);
+            up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            inject.invoke(im, up, 0);
+            up.recycle();
+            return null;
+        } catch (Throwable t) {
+            return t.getClass().getSimpleName() + ": " + t.getMessage();
+        }
+    }
+
+    private static byte[] rawEvent(short type, short code, int value) {
+        byte[] b = new byte[24];
+        ByteBuffer bb = ByteBuffer.wrap(b);
+        bb.order(ByteOrder.LITTLE_ENDIAN);
+        bb.putLong(0L); // tv_sec
+        bb.putLong(0L); // tv_usec
+        bb.putShort(type);
+        bb.putShort(code);
+        bb.putInt(value);
+        return b;
+    }
+
+    private static void rawAbs(RandomAccessFile raf, int code, int value) throws Exception {
+        raf.write(rawEvent((short) 3, (short) code, value));
+    }
+
+    private static void rawSyn(RandomAccessFile raf) throws Exception {
+        raf.write(rawEvent((short) 0, (short) 0, 0));
+    }
+
+    private static String injectRawPath(String dev, List<int[]> pts, long durationMs) {
+        RandomAccessFile raf = null;
+        try {
+            int n = pts.size();
+            raf = new RandomAccessFile(dev, "rw");
+            int id = (int) (System.currentTimeMillis() & 0x7fff) + 1;
+            rawAbs(raf, 0x2f, 0); // ABS_MT_SLOT
+            rawAbs(raf, 0x39, id); // ABS_MT_TRACKING_ID
+            rawAbs(raf, 0x35, pts.get(0)[0]); // ABS_MT_POSITION_X
+            rawAbs(raf, 0x36, pts.get(0)[1]); // ABS_MT_POSITION_Y
+            raf.write(rawEvent((short) 1, (short) 0x14a, 1)); // EV_KEY BTN_TOUCH DOWN
+            rawSyn(raf);
+            long dur = Math.max(24, durationMs);
+            float[] acc = new float[n];
+            float total = 0f;
+            for (int i = 1; i < n; i++) {
+                total += (float) Math.hypot(pts.get(i)[0] - pts.get(i - 1)[0], pts.get(i)[1] - pts.get(i - 1)[1]);
+                acc[i] = total;
+            }
+            if (total < 1f) {
+                rawAbs(raf, 0x39, -1);
+                raf.write(rawEvent((short) 1, (short) 0x14a, 0));
+                rawSyn(raf);
+                return null;
+            }
+            long start = android.os.SystemClock.uptimeMillis();
+            int steps = Math.max(4, Math.min(800, (int) (dur / 8)));
+            int seg = 1;
+            for (int s = 1; s <= steps; s++) {
+                long targetTime = start + Math.round(dur * (s / (float) steps));
+                long now = android.os.SystemClock.uptimeMillis();
+                if (targetTime > now) android.os.SystemClock.sleep(targetTime - now);
+                float target = total * (s / (float) steps);
+                while (seg < n - 1 && acc[seg] < target) seg++;
+                int x1 = pts.get(seg - 1)[0], y1 = pts.get(seg - 1)[1];
+                int x2 = pts.get(seg)[0], y2 = pts.get(seg)[1];
+                float prev = acc[seg - 1], cur = acc[seg];
+                float f = cur > prev ? (target - prev) / (cur - prev) : 1f;
+                f = Math.max(0f, Math.min(1f, f));
+                rawAbs(raf, 0x35, Math.round(x1 + (x2 - x1) * f));
+                rawAbs(raf, 0x36, Math.round(y1 + (y2 - y1) * f));
+                rawSyn(raf);
+            }
+            long end = start + dur;
+            long now2 = android.os.SystemClock.uptimeMillis();
+            if (end > now2) android.os.SystemClock.sleep(end - now2);
+            rawAbs(raf, 0x39, -1); // tracking id up
+            raf.write(rawEvent((short) 1, (short) 0x14a, 0)); // BTN_TOUCH UP
+            rawSyn(raf);
+            return null;
+        } catch (Throwable t) {
+            return t.getClass().getSimpleName() + ": " + t.getMessage();
+        } finally {
+            if (raf != null) {
+                try { raf.close(); } catch (Throwable ignored) { }
+            }
         }
     }
 

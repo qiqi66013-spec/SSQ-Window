@@ -166,7 +166,7 @@ public final class Launcher {
                 for (int m : modes) {
                     Shell.Result r = Shell.appProcess(ctx, "promote " + task.id + " " + m + " " + rectStr, 7000);
                     if (r.ok() && waitTaskWindowed(ctx, pkg, userId, task.id, 2200)) {
-                        ensureBounds(ctx, task.id, useRect);
+                        if (m != 100) ensureBounds(ctx, task.id, useRect);
                         return "ok-promoted:" + task.id + ":" + m;
                     }
                 }
@@ -183,11 +183,11 @@ public final class Launcher {
             if (t == null) continue;
             markWindowedByBounds(ctx, t);
             if (t.windowed) {
-                ensureBounds(ctx, t.id, useRect);
+                if (m != 100) ensureBounds(ctx, t.id, useRect);
                 return "ok-start:" + m;
             }
             if (waitTaskWindowed(ctx, pkg, userId, t.id, 2800)) {
-                ensureBounds(ctx, t.id, useRect);
+                if (m != 100) ensureBounds(ctx, t.id, useRect);
                 return "ok-start:" + m;
             }
             // The task exists but is fullscreen: convert this same task with all known modes.
@@ -257,11 +257,9 @@ public final class Launcher {
     }
 
     private static int[] preferredModes() {
-        String s = (Build.BRAND + " " + Build.MANUFACTURER + " " + Build.DISPLAY).toLowerCase();
-        boolean vendor = s.contains("oppo") || s.contains("oneplus") || s.contains("realme")
-                || s.contains("coloros") || s.contains("oxygenos")
-                || s.contains("xiaomi") || s.contains("redmi") || s.contains("poco")
-                || s.contains("vivo") || s.contains("iqoo")
+        String s = (Build.MANUFACTURER + " " + Build.BRAND + " " + Build.DISPLAY + " " + Build.HARDWARE).toLowerCase();
+        boolean vendor = s.contains("oppo") || s.contains("coloros") || s.contains("oplus") || s.contains("oneplus") || s.contains("oxygenos") || s.contains("realme")
+                || s.contains("vivo") || s.contains("originos") || s.contains("xiaomi") || s.contains("hyperos")
                 || s.contains("meizu") || s.contains("flyme");
         return vendor ? new int[]{100, 5} : new int[]{5, 100};
     }

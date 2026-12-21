@@ -67,6 +67,7 @@ grant_perms() {
     appops set "$PKG" START_FOREGROUND allow >/dev/null 2>&1
     dumpsys deviceidle whitelist +"$PKG" >/dev/null 2>&1
     pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
+    pm grant "$PKG" android.permission.CAMERA >/dev/null 2>&1
     pm grant "$PKG" android.permission.MANAGE_ACTIVITY_TASKS >/dev/null 2>&1
     pm grant "$PKG" android.permission.START_TASKS_FROM_RECENTS >/dev/null 2>&1
     pm grant "$PKG" android.permission.START_ACTIVITIES_FROM_BACKGROUND >/dev/null 2>&1
@@ -136,7 +137,10 @@ cmd_apply() {
     if grep -q '"autoUpdate"[[:space:]]*:[[:space:]]*true' "$tmp" 2>/dev/null; then _new_auto=1; fi
     chmod 600 "$tmp" 2>/dev/null
     mv -f "$tmp" "$CFG" 2>/dev/null || { rm -f "$tmp"; echo "write_failed"; return 1; }
-    cmd_start
+    grant_perms
+    if ! is_installed; then echo "app_missing"; return 2; fi
+    if ! start_app; then echo "start_failed"; return 3; fi
+    echo "ok"
     if [ "$_new_auto" = "1" ] && [ "$_old_auto" != "1" ]; then
         spawn_auto_update
     fi
@@ -180,6 +184,10 @@ cmd_get_config() {
 
 cmd_apps() {
     if [ -s "$APPS" ]; then cat "$APPS"; else echo "[]"; fi
+}
+
+cmd_last_rect() {
+    if [ -s "$DATA/last_rect.txt" ]; then cat "$DATA/last_rect.txt"; else echo ""; fi
 }
 
 cmd_icons() {
@@ -414,6 +422,7 @@ case "$cmd" in
     install-app) cmd_install_app ;;
     boot) cmd_boot ;;
     apps) cmd_apps ;;
+    last-rect) cmd_last_rect ;;
     icons) cmd_icons ;;
     refresh-apps) cmd_refresh_apps ;;
     open-overlay-settings) cmd_open_overlay_settings ;;

@@ -41,4 +41,5 @@ public final class Geometry {
         if (y + h > sh) y = Math.max(0, sh - h);
         return new Rect(x, y, x + w, y + h);
     }
+
 }

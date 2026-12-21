@@ -2,7 +2,7 @@
 schemaVersion: 1
 id: flymewin
 name: SSQ小窗
-summary: 仿 Flyme 的角落小窗模块：斜滑扇形预设、上滑字母条、系统小窗、多窗、热区自定义与游戏屏蔽。
+summary: 仿 Flyme 的角落小窗模块：多热区与手绘形状（双指捏合调大小）、向中心手势功能、Niagara 滚轮字母栏、扇形预设、自定义位置与圆形图标、跟随系统主题设置页。
 description: README.md
 license: GPL-3.0-only
 homepage: https://qiqi66013-spec.github.io/ClickFloat/

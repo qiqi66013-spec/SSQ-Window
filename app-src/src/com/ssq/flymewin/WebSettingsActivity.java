@@ -5,7 +5,9 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.util.Base64;
+import android.util.Log;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -17,11 +19,20 @@ import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 /** In-app settings entry: loads the same WebUI inside a WebView with a root shell bridge. */
 public final class WebSettingsActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> filePathCallback;
     private static final int REQ_IMAGE = 1001;
+    private volatile boolean touchRunning = false;
+    private Thread touchThread;
+    private Process touchProc;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -36,6 +47,14 @@ public final class WebSettingsActivity extends Activity {
             s.setAllowContentAccess(true);
             web.setBackgroundColor(0xFF101828);
             web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            // 设置页只允许功能键/开关/按钮响应，长按不弹出文字选择与复制菜单。
+            web.setLongClickable(false);
+            web.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    return true;
+                }
+            });
             web.setWebViewClient(new WebViewClient() {
                 @Override
                 public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) {
@@ -125,6 +144,26 @@ public final class WebSettingsActivity extends Activity {
                     }
                 }
             }, "flymewin-webui").start();
+        }
+
+        @JavascriptInterface
+        public void pullTouchStart() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    startPullTouch();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void pullTouchStop() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    stopPullTouch();
+                }
+            });
         }
     }
 
@@ -260,6 +299,195 @@ public final class WebSettingsActivity extends Activity {
         }
     }
 
+    private synchronized void startPullTouch() {
+        stopPullTouchInternal(false);
+        touchRunning = true;
+        touchThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                runPullTouch();
+            }
+        }, "flymewin-touch");
+        touchThread.setDaemon(true);
+        touchThread.start();
+    }
+
+    private void stopPullTouch() {
+        stopPullTouchInternal(true);
+        pushTouchJs("window.__ssqTouchReset&&window.__ssqTouchReset();window.__ssqTouchReady&&window.__ssqTouchReady(false);");
+    }
+
+    private synchronized void stopPullTouchInternal(boolean notify) {
+        touchRunning = false;
+        Process p = touchProc;
+        touchProc = null;
+        if (p != null) {
+            try { p.destroy(); } catch (Throwable ignored) { }
+        }
+        if (touchThread != null) {
+            try { touchThread.interrupt(); } catch (Throwable ignored) { }
+            touchThread = null;
+        }
+    }
+
+    private static float clamp01(float v) {
+        return v < 0f ? 0f : (v > 1f ? 1f : v);
+    }
+
+    private void runPullTouch() {
+        Process p = null;
+        boolean ready = false;
+        try {
+            String dev = null;
+            int maxX = 0, maxY = 0;
+            Shell.Result info = Shell.exec("getevent -lp 2>/dev/null", 2200);
+            if (info != null && info.out != null) {
+                String cur = null;
+                int mx = 0, my = 0;
+                Pattern maxPat = Pattern.compile("max\\s+([0-9]+)");
+                String[] lines = info.out.split("\\r?\\n");
+                for (int i = 0; i <= lines.length; i++) {
+                    String line = i < lines.length ? lines[i] : "add device";
+                    if (line.startsWith("add device")) {
+                        if (cur != null && mx > 0 && my > 0) {
+                            dev = cur; maxX = mx; maxY = my;
+                            break;
+                        }
+                        int pos = line.indexOf("/dev/input/");
+                        cur = pos >= 0 ? line.substring(pos).trim() : null;
+                        mx = 0; my = 0;
+                    } else if (cur != null) {
+                        boolean isX = line.contains("ABS_MT_POSITION_X");
+                        boolean isY = line.contains("ABS_MT_POSITION_Y");
+                        if (isX || isY) {
+                            Matcher m = maxPat.matcher(line);
+                            if (m.find()) {
+                                try {
+                                    int v = Integer.parseInt(m.group(1));
+                                    if (isX) mx = v; else my = v;
+                                } catch (Throwable ignored) { }
+                            }
+                        }
+                    }
+                }
+            }
+            if (dev == null || maxX <= 0 || maxY <= 0) {
+                Log.w("FlymeWinWeb", "touch recorder: no touch device");
+                return;
+            }
+            ProcessBuilder pb = new ProcessBuilder("su", "-c", "getevent -lt " + dev);
+            pb.redirectErrorStream(true);
+            p = pb.start();
+            synchronized (this) {
+                if (!touchRunning) {
+                    try { p.destroy(); } catch (Throwable ignored) { }
+                    return;
+                }
+                touchProc = p;
+            }
+            ready = true;
+            publishTouchReady(true);
+            Log.i("FlymeWinWeb", "touch recorder started: " + dev + " " + maxX + "x" + maxY);
+            BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), "UTF-8"));
+            String line;
+            int slot = 0;
+            boolean active = false, downSent = false, pendingDown = false;
+            int rawX = -1, rawY = -1;
+            long lastMoveAt = 0;
+            while (touchRunning && (line = br.readLine()) != null) {
+                line = line.trim();
+                if (line.length() == 0) continue;
+                String[] tk = line.split("\\s+");
+                if (tk.length < 3) continue;
+                String type = tk[tk.length - 3];
+                String code = tk[tk.length - 2];
+                String val = tk[tk.length - 1];
+                long num;
+                try {
+                    num = Long.parseLong(val, 16);
+                } catch (Throwable t) {
+                    continue;
+                }
+                if ("EV_ABS".equals(type)) {
+                    if ("ABS_MT_SLOT".equals(code)) {
+                        slot = (int) num;
+                    } else if (slot == 0) {
+                        if ("ABS_MT_TRACKING_ID".equals(code)) {
+                            if ((int) num == -1) {
+                                active = false;
+                            } else {
+                                active = true;
+                                pendingDown = true;
+                                downSent = false;
+                            }
+                        } else if ("ABS_MT_POSITION_X".equals(code)) {
+                            rawX = (int) num;
+                        } else if ("ABS_MT_POSITION_Y".equals(code)) {
+                            rawY = (int) num;
+                        }
+                    }
+                } else if ("EV_SYN".equals(type) && "SYN_REPORT".equals(code)) {
+                    if (active && rawX >= 0 && rawY >= 0) {
+                        float nx = clamp01(rawX / (float) maxX);
+                        float ny = clamp01(rawY / (float) maxY);
+                        if (pendingDown && !downSent) {
+                            pendingDown = false;
+                            downSent = true;
+                            pushTouch("down", nx, ny);
+                            lastMoveAt = SystemClock.uptimeMillis();
+                        } else if (downSent) {
+                            long now = SystemClock.uptimeMillis();
+                            if (now - lastMoveAt >= 24) {
+                                pushTouch("move", nx, ny);
+                                lastMoveAt = now;
+                            }
+                        }
+                    } else if (!active && downSent) {
+                        float nx = rawX >= 0 ? clamp01(rawX / (float) maxX) : 0.5f;
+                        float ny = rawY >= 0 ? clamp01(rawY / (float) maxY) : 0.5f;
+                        pushTouch("up", nx, ny);
+                        downSent = false;
+                        pendingDown = false;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.w("FlymeWinWeb", "touch recorder: " + t);
+        } finally {
+            if (p != null) {
+                try { p.destroy(); } catch (Throwable ignored) { }
+            }
+            synchronized (this) {
+                if (touchProc == p) touchProc = null;
+                if (touchThread == Thread.currentThread()) touchRunning = false;
+            }
+            if (ready) publishTouchReady(false);
+        }
+    }
+
+    private void publishTouchReady(final boolean ok) {
+        pushTouchJs("window.__ssqTouchReady&&window.__ssqTouchReady(" + (ok ? "true" : "false") + ");");
+    }
+
+    private void pushTouch(final String type, final float nx, final float ny) {
+        String js = String.format(Locale.US,
+                "window.__ssqTouch&&window.__ssqTouch('%s',%.5f,%.5f);", type, nx, ny);
+        pushTouchJs(js);
+    }
+
+    private void pushTouchJs(final String js) {
+        final WebView w = web;
+        if (w == null) return;
+        w.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    w.evaluateJavascript(js, null);
+                } catch (Throwable ignored) { }
+            }
+        });
+    }
+
     private void writeRootConfig(String b64) {
         Shell.exec("mkdir -p /data/adb/flymewin; printf '%s' '" + b64
                 + "' | base64 -d > /data/adb/flymewin/config.json; chmod 600 /data/adb/flymewin/config.json",
@@ -273,6 +501,7 @@ public final class WebSettingsActivity extends Activity {
                 + "appops set com.ssq.flymewin START_FOREGROUND allow; "
                 + "appops set com.ssq.flymewin GET_USAGE_STATS allow; "
                 + "pm grant com.ssq.flymewin android.permission.POST_NOTIFICATIONS 2>/dev/null; "
+                + "pm grant com.ssq.flymewin android.permission.CAMERA 2>/dev/null; "
                 + "settings put global enable_freeform_support 1; "
                 + "settings put global force_resize_activity 1; "
                 + "settings put global force_resizable_activities 1; "
@@ -337,6 +566,7 @@ public final class WebSettingsActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        try { stopPullTouchInternal(false); } catch (Throwable ignored) { }
         if (web != null) {
             try {
                 web.destroy();
