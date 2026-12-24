@@ -757,46 +757,6 @@ public final class HubView extends View {
         return (nearest >= 0 && nearestD <= iconR * 1.8f) ? nearest : -1;
     }
 
-    private int pickArcItem(float fx, float fy, float iconR) {
-        if (arcItems.isEmpty()) return -1;
-        int nearest = -1;
-        float nearestD = Float.MAX_VALUE;
-        for (int i = 0; i < arcItems.size(); i++) {
-            ArcItem it = arcItems.get(i);
-            float dx = fx - it.cx;
-            float dy = fy - it.cy;
-            float d = (float) Math.sqrt(dx * dx + dy * dy);
-            if (d < nearestD) {
-                nearestD = d;
-                nearest = i;
-            }
-        }
-        int pick = -1;
-        if (nearest >= 0 && nearestD <= iconR * 1.8f) {
-            pick = nearest;
-        } else {
-            float sideDist = (fx - arcAnchorX) * arcDir;
-            if (sideDist > dp(34f)) {
-                float fa = (float) Math.atan2(fy - arcAnchorY, sideDist);
-                float bestDiff = Float.MAX_VALUE;
-                for (int i = 0; i < arcItems.size(); i++) {
-                    ArcItem it = arcItems.get(i);
-                    float ia = (float) Math.atan2(it.cy - arcAnchorY,
-                            Math.max(dp(1f), (it.cx - arcAnchorX) * arcDir));
-                    float diff = Math.abs(fa - ia);
-                    if (diff < bestDiff) {
-                        bestDiff = diff;
-                        pick = i;
-                    }
-                }
-                float tolerance = Math.max((float) Math.toRadians(18f),
-                        (float) Math.toRadians(arcStepAngle * 0.75f));
-                if (bestDiff > arcHalfSpan + (float) Math.toRadians(10f) || bestDiff > tolerance * 3) pick = -1;
-            }
-        }
-        return pick;
-    }
-
     private void buildArc(int letterIdx) {
         String letter = null;
         List<AppRepo.App> apps = null;
@@ -1061,12 +1021,6 @@ public final class HubView extends View {
                 iconPaint.setAlpha(255);
                 canvas.restore();
             }
-            // Top-left bevel highlight for a 3D tile feel.
-            stroke.setStyle(Paint.Style.STROKE);
-            stroke.setStrokeWidth(Math.max(1f, density * 1.15f));
-            stroke.setColor(Color.argb(Math.round(85f * a), 255, 255, 255));
-            tmp.set(cx - half * 0.72f, cy - half * 0.72f, cx + half * 0.72f, cy + half * 0.72f);
-            canvas.drawArc(tmp, 202f, 78f, false, stroke);
             drawIconEdge(canvas, cx, cy, half, a, sel);
             if (sel) {
                 drawLabel(canvas, fullscreen ? "全屏打开" : (it.app == null ? "" : it.app.label),
@@ -1199,32 +1153,16 @@ public final class HubView extends View {
         }
     }
 
-    /** Frosted glass rim and configurable colored icon border. */
+    /** Configurable colored icon border (no halo/glow rings). */
     private void drawIconEdge(Canvas canvas, float cx, float cy, float r, float alpha, boolean sel) {
         float aa = Math.max(0f, Math.min(1f, alpha));
         if (aa <= 0.01f) return;
         stroke.setStyle(Paint.Style.STROKE);
-        // Soft frosted-glass feathered rings outside the plate.
-        for (int i = 0; i < 3; i++) {
-            stroke.setStrokeWidth(dp(1.9f - i * 0.38f));
-            stroke.setColor(Color.argb(Math.round((46f - i * 10f) * aa), 255, 255, 255));
-            canvas.drawCircle(cx, cy, r + dp(2.4f - i * 0.6f), stroke);
-        }
-        // Inner frosted glass ring.
-        stroke.setStrokeWidth(Math.max(1f, density * 1.0f));
-        stroke.setColor(Color.argb(Math.round(58f * aa), 255, 255, 255));
-        canvas.drawCircle(cx, cy, r - dp(1.1f), stroke);
-        // User-configurable border color.
         int bc = Config.colorInt(config == null ? "#FFFFFF" : config.iconBorderColor, Color.WHITE);
         stroke.setStrokeWidth((sel ? 2.4f : 1.55f) * density);
         stroke.setColor(Color.argb(Math.round((sel ? 255f : 190f) * aa),
                 Color.red(bc), Color.green(bc), Color.blue(bc)));
         canvas.drawCircle(cx, cy, r, stroke);
-        // Bottom glass refraction arc.
-        stroke.setStrokeWidth(Math.max(1f, density * 1.15f));
-        stroke.setColor(Color.argb(Math.round(72f * aa), 255, 255, 255));
-        tmp.set(cx - r * 0.84f, cy - r * 0.84f, cx + r * 0.84f, cy + r * 0.84f);
-        canvas.drawArc(tmp, 28f, 124f, false, stroke);
     }
 
     private void drawRoundIcon(Canvas canvas, AppRepo.App app, float ax, float ay, float r, float a, boolean sel, boolean full) {
@@ -1252,11 +1190,6 @@ public final class HubView extends View {
             iconPaint.setAlpha(255);
             canvas.restore();
         }
-        stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeWidth(Math.max(1f, density * 1.15f));
-        stroke.setColor(Color.argb(Math.round(85f * aa), 255, 255, 255));
-        tmp.set(ax - r * 0.72f, ay - r * 0.72f, ax + r * 0.72f, ay + r * 0.72f);
-        canvas.drawArc(tmp, 202f, 78f, false, stroke);
         drawIconEdge(canvas, ax, ay, r, aa, sel);
     }
 

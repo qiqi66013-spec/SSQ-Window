@@ -31,8 +31,6 @@ public final class Config {
     // ---- legacy hot-zone fields (kept so v1.2x configs migrate cleanly) ----
     public boolean triggerLeft = true;
     public boolean triggerRight = true;
-    public float hotWidth = 56f;
-    public float hotHeight = 80f;
     public float hotSize = 64f;
     public float hotW = 64f;
     public float hotH = 64f;
@@ -40,18 +38,14 @@ public final class Config {
     public float inset = 4f;
     public float hotX = 4f;
     public float hotY = 0f;
-    public float hotResponseMs = 0f;
-    public boolean hotResponseEnabled = false;
     public int diagAction = ACTION_FAN;
     public int upAction = ACTION_LETTERS;
-    public int tapAction = ACTION_NONE;
 
     // ---- active settings ----
     public boolean hotHidden = false;
     public String hotColor = "#FFFFFF";
     public String hotImage = "";
     public float activation = 24f;   // dp, 10..100
-    public float hintAlpha = 0.16f;  // legacy glow opacity
     public String launchAnim = "beam"; // none / beam / ripple / flash
     public boolean haptic = true;
     public int hapticStrength = 128; // 1..255
@@ -84,10 +78,11 @@ public final class Config {
     public int panelOpacity = 96;
     public String iconBorderColor = "#FFFFFF";
     public float fontScale = 1f;
-    public int dragSpring = 65;
     public boolean hotPressAnim = true;
     public boolean autoStart = true;
     public boolean autoUpdate = false;
+    public boolean keepAlive = true;      // keep small-window apps alive in background
+    public boolean edgeKeepAlive = true;  // stronger keep-alive when a small window is docked to screen edge
     public boolean pullEnabled = true;
     public float pullSpeed = 2f;      // 0.1..3.0: relative to the original 1s / 0.8s two drags
     public String pullPath = "";      // legacy single gesture
@@ -202,7 +197,6 @@ public final class Config {
             c.hotImage = o.optString("hotImage", "");
             if (c.hotImage != null && c.hotImage.length() > 300000) c.hotImage = "";
             c.activation = clamp(o.optDouble("activation", c.activation), 10f, 100f);
-            c.hintAlpha = clamp(o.optDouble("hintAlpha", c.hintAlpha), 0f, 0.6f);
             c.launchAnim = animOf(o.optString("launchAnim", c.launchAnim));
             c.haptic = o.optBoolean("haptic", c.haptic);
             c.hapticStrength = (int) clamp(o.optInt("hapticStrength", c.hapticStrength), 1f, 255f);
@@ -263,10 +257,11 @@ public final class Config {
             c.panelOpacity = (int) clamp(o.optInt("panelOpacity", c.panelOpacity), 20f, 100f);
             c.iconBorderColor = normalizeColor(o.optString("iconBorderColor", c.iconBorderColor));
             c.fontScale = clamp(o.optDouble("fontScale", c.fontScale), 0.75f, 1.5f);
-            c.dragSpring = (int) clamp(o.optInt("dragSpring", c.dragSpring), 0f, 100f);
             c.hotPressAnim = o.optBoolean("hotPressAnim", true);
             c.autoStart = o.optBoolean("autoStart", c.autoStart);
             c.autoUpdate = o.optBoolean("autoUpdate", c.autoUpdate);
+            c.keepAlive = o.optBoolean("keepAlive", c.keepAlive);
+            c.edgeKeepAlive = o.optBoolean("edgeKeepAlive", c.edgeKeepAlive);
             c.pullEnabled = o.optBoolean("pullEnabled", c.pullEnabled);
             c.pullSpeed = clamp(o.optDouble("pullSpeed", c.pullSpeed), 0.1f, 3f);
             String pp = o.optString("pullPath", "");
@@ -515,7 +510,6 @@ public final class Config {
             o.put("hotColor", hotColor);
             o.put("hotImage", hotImage == null ? "" : hotImage);
             o.put("activation", activation);
-            o.put("hintAlpha", hintAlpha);
             o.put("launchAnim", launchAnim);
             o.put("haptic", haptic);
             o.put("hapticStrength", hapticStrength);
@@ -565,10 +559,11 @@ public final class Config {
             o.put("panelOpacity", panelOpacity);
             o.put("iconBorderColor", iconBorderColor);
             o.put("fontScale", fontScale);
-            o.put("dragSpring", dragSpring);
             o.put("hotPressAnim", hotPressAnim);
             o.put("autoStart", autoStart);
             o.put("autoUpdate", autoUpdate);
+            o.put("keepAlive", keepAlive);
+            o.put("edgeKeepAlive", edgeKeepAlive);
             o.put("pullEnabled", pullEnabled);
             o.put("pullSpeed", pullSpeed);
             o.put("pullPath", pullPath == null ? "" : pullPath);

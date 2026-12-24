@@ -1,15 +1,17 @@
-# SSQ小窗 v1.24
+# SSQ小窗 v1.25
 
 仿 Flyme 的角落小窗 KernelSU 模块，作者 **声声柒**。
 
 ## 下载
 
-- **最新模块**：[SSQ-Window-v1.24.zip](https://github.com/qiqi66013-spec/SSQ-Window/releases/download/v1.24/SSQ-Window-v1.24.zip)
-- **源码包**：[SSQ-Window-v1.24-source.zip](https://github.com/qiqi66013-spec/SSQ-Window/releases/download/v1.24/SSQ-Window-v1.24-source.zip)
+- **最新模块**：[SSQ-Window-v1.24.zip](https://github.com/qiqi66013-spec/SSQ-Window/releases/download/v1.25/SSQ-Window-v1.25.zip)
+- **源码包**：[SSQ-Window-v1.24-source.zip](https://github.com/qiqi66013-spec/SSQ-Window/releases/download/v1.25/SSQ-Window-v1.25-source.zip)
 - 官网下载页：[qiqi66013-spec.github.io/ClickFloat](https://qiqi66013-spec.github.io/ClickFloat/)
 - Telegram 频道：[t.me/SSQDL](https://t.me/SSQDL)
 
-## 功能（v1.24）
+## 功能（v1.25）
+
+- **后台保活 / 贴边保活**：设置页新增「后台保活」「小窗贴边保活」开关。开启后，小窗应用在后台被加入活跃分组（standby bucket active、解除 inactive、电池优化白名单、后台运行 AppOps 允许、解除冻结），小窗服务本身同样保活；服务被系统回收或任务被移除后约 1.2 秒自动拉起，并由守护脚本每 30 秒巡检补齐。小窗贴边保活只对小窗停靠在屏幕边缘时生效。
 
 - **多热区**：最多 8 个自定义热区，在手机预览中单指拖动位置、双指捏合拉动调节大小；保留隐藏热区（仍可滑动）、三击开关、游戏屏蔽、震动反馈（1~255）、动画速度与触发距离 10–100dp。
 - **自定义形状**：点击「＋」弹出空白画板，手绘任意形状并保存多个；每个热区可调大小、颜色、不透明度与图片。热区整块可触达并移除人为延迟，滑一下即响应。
@@ -26,7 +28,7 @@
 
 ## 安装
 
-1. 用 KernelSU 管理器安装 `SSQ-Window-v1.24.zip` 并重启。
+1. 用 KernelSU 管理器安装 `SSQ-Window-v1.25.zip` 并重启。
 2. 首次使用允许「SSQ小窗」的 root 请求。
 3. 打开桌面「SSQ小窗」或 KernelSU → 模块 → SSQ小窗 → WebUI 进行设置（改动自动保存应用）。
 

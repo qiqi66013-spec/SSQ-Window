@@ -3,6 +3,7 @@ package com.ssq.flymewin;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -29,6 +30,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
@@ -95,6 +97,9 @@ public final class OverlayService extends Service implements CornerView.Listener
     private volatile boolean featuresEnabled = true;
     private boolean torchOn;
     private ScheduledExecutorService gameScheduler;
+    private ScheduledExecutorService keepScheduler;
+    private String lastKeepKey = "";
+    private long lastKeepAt = 0;
     private final Handler main = new Handler(Looper.getMainLooper());
     private View launchScrim;
     private ValueAnimator launchScrimAnim;
@@ -149,6 +154,16 @@ public final class OverlayService extends Service implements CornerView.Listener
                 }
             }
         }, 900, 1500, TimeUnit.MILLISECONDS);
+        keepScheduler = Executors.newSingleThreadScheduledExecutor();
+        keepScheduler.scheduleWithFixedDelay(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    runKeepAliveTick();
+                } catch (Throwable ignored) {
+                }
+            }
+        }, 6000, 15000, TimeUnit.MILLISECONDS);
         bg.execute(new Runnable() {
             @Override
             public void run() {
@@ -1038,29 +1053,6 @@ public final class OverlayService extends Service implements CornerView.Listener
         return out;
     }
 
-    /** Map the user's drawn stroke onto the actual start/end window centres (rotation + uniform scale). */
-    private static List<float[]> mapPullPath(List<float[]> custom, float sx, float sy, float ex, float ey) {
-        List<float[]> raw = new ArrayList<>();
-        for (float[] p : custom) raw.add(new float[]{p[0] * 720f, p[1] * 1570f});
-        raw = chaikin(chaikin(raw));
-        float[] p0 = raw.get(0), p1 = raw.get(raw.size() - 1);
-        float vx = p1[0] - p0[0], vy = p1[1] - p0[1];
-        float vlen = (float) Math.hypot(vx, vy);
-        float dx = ex - sx, dy = ey - sy;
-        float dist = (float) Math.hypot(dx, dy);
-        if (vlen < 2f || dist < 1f) return null;
-        float scale = dist / vlen;
-        float rot = (float) (Math.atan2(dy, dx) - Math.atan2(vy, vx));
-        float cs = (float) Math.cos(rot), sn = (float) Math.sin(rot);
-        List<float[]> out = new ArrayList<>();
-        for (float[] p : raw) {
-            float ax = (p[0] - p0[0]) * scale, ay = (p[1] - p0[1]) * scale;
-            float rx = ax * cs - ay * sn, ry = ax * sn + ay * cs;
-            out.add(new float[]{sx + rx, sy + ry});
-        }
-        return out;
-    }
-
     private static List<float[]> resamplePath(List<float[]> pts, int segments) {
         if (pts == null || pts.size() < 2 || segments < 1) return null;
         float total = pathLength(pts);
@@ -1166,63 +1158,6 @@ public final class OverlayService extends Service implements CornerView.Listener
         if (!r.ok()) Log.w(TAG, "inject rawpath: " + r.out);
     }
 
-    private List<float[]> buildMappedPath(String json, float sx, float sy, float ex, float ey, int[] rect) {
-        List<float[]> custom = parsePullPath(json);
-        if (custom == null) return null;
-        List<float[]> mapped = mapPullPath(custom, sx, sy, ex, ey);
-        if (mapped == null || mapped.size() < 2) return null;
-        float totalLen = pathLength(mapped);
-        int segs = Math.max(3, Math.min(4, Math.round(totalLen / Math.max(1f, dp(220f)))));
-        List<float[]> out = resamplePath(mapped, segs);
-        if (out == null || out.size() < 2) return null;
-        int w = Math.max(1, rect[2] - rect[0]), h = Math.max(1, rect[3] - rect[1]);
-        float minCx = w / 2f + dp(6f), maxCx = screenW - w / 2f - dp(6f);
-        float minCy = h / 2f + dp(40f), maxCy = screenH - h / 2f - dp(10f);
-        for (float[] p : out) {
-            p[0] = clampF(p[0], minCx, maxCx);
-            p[1] = clampF(p[1], minCy, maxCy);
-        }
-        out.get(0)[0] = sx;
-        out.get(0)[1] = sy;
-        return out;
-    }
-
-    private void driveGesturePath(float startCx, float startTop, int h, List<float[]> centers,
-                                  int moveMs, float gain, float cornerX, float cornerY) throws InterruptedException {
-        float totalLen = pathLength(centers);
-        if (totalLen < 1f) return;
-        float handleY = Math.max(dp(8f), Math.min(26, h / 5));
-        boolean fromCorner = cornerX >= 0f && cornerY >= 0f;
-        float curCx = startCx, curTop = startTop;
-        float curCornerX = cornerX, curCornerY = cornerY;
-        for (int i = 1; i < centers.size(); i++) {
-            float ddx = centers.get(i)[0] - centers.get(i - 1)[0];
-            float ddy = centers.get(i)[1] - centers.get(i - 1)[1];
-            float segLen = (float) Math.hypot(ddx, ddy);
-            if (segLen < 2f) continue;
-            int dur = Math.max(35, Math.min(900, Math.round(moveMs * segLen / totalLen)));
-            int dxInj = Math.round(ddx / gain);
-            int dyInj = Math.round(ddy / gain);
-            int sx, sy;
-            if (fromCorner) {
-                sx = Math.round(clampF(curCornerX, 2f, screenW - 2f));
-                sy = Math.round(clampF(curCornerY, 2f, screenH - 2f));
-                curCornerX = clampF(curCornerX + dxInj, 2f, screenW - 2f);
-                curCornerY = clampF(curCornerY + dyInj, 2f, screenH - 2f);
-            } else {
-                sx = Math.round(curCx);
-                sy = Math.round(curTop + handleY);
-                curCx += ddx;
-                curTop += ddy;
-            }
-            int ex = Math.max(4, Math.min(screenW - 4, sx + dxInj));
-            int ey = Math.max(4, Math.min(screenH - 4, sy + dyInj));
-            Shell.exec("input swipe " + sx + " " + sy + " " + ex + " " + ey + " " + dur,
-                    Math.max(900, dur + 800));
-            Thread.sleep(6);
-        }
-    }
-
     /** Wait until the mini window bounds stop changing for two consecutive reads. */
     private int[] waitMiniRectSettled(int taskId, long maxMs) {
         int[] prev = null;
@@ -1244,74 +1179,6 @@ public final class OverlayService extends Service implements CornerView.Listener
             prev = cur;
         }
         return last;
-    }
-
-    private List<float[]> buildPullPath(String json, int[] rect, int targetCx, int targetTop) {
-        int w = Math.max(1, rect[2] - rect[0]), h = Math.max(1, rect[3] - rect[1]);
-        float sx = rect[0] + w / 2f, sy = rect[1] + h / 2f;
-        float ex = targetCx, ey = targetTop + h / 2f;
-        float dx = ex - sx, dy = ey - sy;
-        float dist = (float) Math.hypot(dx, dy);
-        if (dist < 2f) return null;
-        List<float[]> centers = null;
-        List<float[]> custom = parsePullPath(json);
-        if (custom != null) centers = mapPullPath(custom, sx, sy, ex, ey);
-        float totalLen;
-        if (centers != null && centers.size() >= 2) {
-            totalLen = pathLength(centers);
-        } else {
-            int segs = 4;
-            float bow = Math.min(dp(48f), dist * 0.14f);
-            float px = -dy / dist, py = dx / dist;
-            if (py > 0f) { px = -px; py = -py; }
-            centers = new ArrayList<>();
-            for (int i = 0; i <= segs; i++) {
-                float t = i / (float) segs;
-                float bulge = (float) Math.sin(Math.PI * t) * bow;
-                centers.add(new float[]{sx + dx * t + px * bulge, sy + dy * t + py * bulge});
-            }
-            totalLen = pathLength(centers);
-        }
-        int segs = Math.max(3, Math.min(7, Math.round(totalLen / Math.max(1f, dp(130f)))));
-        List<float[]> out = resamplePath(centers, segs);
-        if (out == null || out.size() < 2) return null;
-        float minCx = w / 2f + dp(6f), maxCx = screenW - w / 2f - dp(6f);
-        float minCy = h / 2f + dp(40f), maxCy = screenH - h / 2f - dp(10f);
-        for (float[] p : out) {
-            p[0] = clampF(p[0], minCx, maxCx);
-            p[1] = clampF(p[1], minCy, maxCy);
-        }
-        out.get(0)[0] = sx;
-        out.get(0)[1] = sy;
-        return out;
-    }
-
-    private boolean drivePullPath(int taskId, int[] rect, List<float[]> centers, int moveMs, float gain) throws InterruptedException {
-        float totalLen = pathLength(centers);
-        if (totalLen < 1f) return false;
-        int w = Math.max(1, rect[2] - rect[0]);
-        int h = Math.max(1, rect[3] - rect[1]);
-        float handleY = Math.max(dp(8f), Math.min(26, h / 5));
-        float curCx = rect[0] + w / 2f, curTop = rect[1];
-        for (int i = 1; i < centers.size(); i++) {
-            float ddx = centers.get(i)[0] - centers.get(i - 1)[0];
-            float ddy = centers.get(i)[1] - centers.get(i - 1)[1];
-            float segLen = (float) Math.hypot(ddx, ddy);
-            if (segLen < 2f) continue;
-            int dur = Math.max(35, Math.min(900, Math.round(moveMs * segLen / totalLen)));
-            int sx = Math.round(curCx);
-            int sy = Math.round(curTop + handleY);
-            int ex = Math.max(4, Math.min(screenW - 4, Math.round(sx + ddx / gain)));
-            int ey = Math.max(4, Math.min(screenH - 4, Math.round(sy + ddy / gain)));
-            Shell.exec("input swipe " + sx + " " + sy + " " + ex + " " + ey + " " + dur,
-                    Math.max(900, dur + 800));
-            curCx += ddx;
-            curTop += ddy;
-            Thread.sleep(12);
-        }
-        Thread.sleep(40);
-        int[] now = newestCaptionRect(queryFlexibleCaptions(), taskId);
-        return now != null && (Math.abs(now[0] - rect[0]) > 10 || Math.abs(now[1] - rect[1]) > 10);
     }
 
     private int[] newestCaptionRect(List<int[]> list, int taskId) {
@@ -1542,6 +1409,123 @@ public final class OverlayService extends Service implements CornerView.Listener
 
     // ------------------------------------------------------------------ game block / app list
 
+    // ------------------------------------------------------------------ small-window keep-alive
+
+    private static final Pattern TASK_ID_PAT = Pattern.compile("#(\\d+)");
+    private static final Pattern TASK_PKG_PAT = Pattern.compile("A=\\d+:([A-Za-z0-9_.]+)");
+    private static final Pattern TASK_BOUNDS_PAT = Pattern.compile("bounds=\\[(-?\\d+),(-?\\d+)\\]\\[(-?\\d+),(-?\\d+)\\]");
+    private static final Pattern TASK_RECT_PAT = Pattern.compile("mBounds=Rect\\((-?\\d+),\\s*(-?\\d+)\\s*-\\s*(-?\\d+),\\s*(-?\\d+)\\)");
+
+    private static final class WinTask {
+        int id;
+        String pkg;
+        int l, t, r, b;
+    }
+
+    /** Parse windowed tasks (task id, package, bounds) from dumpsys activity activities. */
+    private List<WinTask> queryWindowTasks() {
+        List<WinTask> out = new ArrayList<>();
+        Shell.Result res = Shell.exec("dumpsys activity activities 2>/dev/null", 4000);
+        if (res == null || res.out == null) return out;
+        WinTask cur = null;
+        Pattern idPat = TASK_ID_PAT;
+        Pattern pkgPat = TASK_PKG_PAT;
+        Pattern boundsPat = TASK_BOUNDS_PAT;
+        Pattern rectPat = TASK_RECT_PAT;
+        for (String line : res.out.split("\\r?\\n")) {
+            if (line.contains("Task{")) {
+                if (cur != null && cur.pkg != null && cur.r > cur.l && cur.b > cur.t) out.add(cur);
+                cur = new WinTask();
+                Matcher im = idPat.matcher(line);
+                if (im.find()) {
+                    try { cur.id = Integer.parseInt(im.group(1)); } catch (Throwable ignored) { }
+                }
+                Matcher pm = pkgPat.matcher(line);
+                if (pm.find()) cur.pkg = pm.group(1);
+                continue;
+            }
+            if (cur == null) continue;
+            Matcher bm = boundsPat.matcher(line);
+            if (!bm.find()) bm = rectPat.matcher(line);
+            if (bm.find()) {
+                try {
+                    cur.l = Integer.parseInt(bm.group(1));
+                    cur.t = Integer.parseInt(bm.group(2));
+                    cur.r = Integer.parseInt(bm.group(3));
+                    cur.b = Integer.parseInt(bm.group(4));
+                } catch (Throwable ignored) { }
+            }
+        }
+        if (cur != null && cur.pkg != null && cur.r > cur.l && cur.b > cur.t) out.add(cur);
+        return out;
+    }
+
+    private boolean isWindowedTask(WinTask t) {
+        if (t == null || t.pkg == null) return false;
+        if (getPackageName().equals(t.pkg)) return false;
+        if (t.pkg.startsWith("com.android.systemui")) return false;
+        if (t.pkg.equals("com.android.launcher")) return false;
+        int w = Math.max(1, t.r - t.l);
+        int h = Math.max(1, t.b - t.t);
+        return w < screenW * 0.95f || h < screenH * 0.95f;
+    }
+
+    private boolean isEdgeDocked(WinTask t) {
+        int edge = dp(18f);
+        return t.l <= edge || t.t <= edge || t.r >= screenW - edge || t.b >= screenH - edge;
+    }
+
+    private void applyKeepAlive(String pkg) {
+        if (pkg == null || pkg.length() == 0 || pkg.startsWith("com.android.")) return;
+        Shell.exec("cmd activity set-standby-bucket " + pkg + " active; "
+                + "cmd activity set-inactive --user 0 " + pkg + " false; "
+                + "dumpsys deviceidle whitelist +" + pkg + "; "
+                + "cmd appops set " + pkg + " RUN_IN_BACKGROUND allow; "
+                + "cmd appops set " + pkg + " RUN_ANY_IN_BACKGROUND allow; "
+                + "cmd activity unfreeze --sticky " + pkg, 2800);
+    }
+
+    private void runKeepAliveTick() {
+        Config cfg = config;
+        if (cfg == null) return;
+        if (!cfg.keepAlive && !cfg.edgeKeepAlive) return;
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        if (pm != null && !pm.isInteractive()) return;
+        List<WinTask> tasks = queryWindowTasks();
+        List<String> pkgs = new ArrayList<>();
+        for (WinTask t : tasks) {
+            if (!isWindowedTask(t)) continue;
+            boolean edge = isEdgeDocked(t);
+            if (cfg.keepAlive || (cfg.edgeKeepAlive && edge)) {
+                if (!pkgs.contains(t.pkg)) pkgs.add(t.pkg);
+            }
+        }
+        java.util.Collections.sort(pkgs);
+        long now = SystemClock.uptimeMillis();
+        String key = cfg.keepAlive + "|" + cfg.edgeKeepAlive + "|" + pkgs.toString();
+        if (key.equals(lastKeepKey) && now - lastKeepAt < 60000) return;
+        lastKeepKey = key;
+        lastKeepAt = now;
+        applyKeepAlive(getPackageName());
+        for (String pkg : pkgs) applyKeepAlive(pkg);
+        if (pkgs.size() > 0) Log.i(TAG, "keepalive: " + pkgs + " edge=" + cfg.edgeKeepAlive);
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        try {
+            if (config != null && config.keepAlive) {
+                Intent restart = new Intent(this, OverlayService.class);
+                PendingIntent pi = PendingIntent.getService(this, 2901, restart,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+                if (am != null) am.set(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 1200, pi);
+            }
+        } catch (Throwable ignored) {
+        }
+        super.onTaskRemoved(rootIntent);
+    }
+
     private void checkGameBlock() {
         Config cfg = config;
         boolean block = false;
@@ -1642,6 +1626,7 @@ public final class OverlayService extends Service implements CornerView.Listener
         removeLaunchScrim();
         try {
             if (gameScheduler != null) gameScheduler.shutdownNow();
+            if (keepScheduler != null) keepScheduler.shutdownNow();
             bg.shutdownNow();
             main.removeCallbacksAndMessages(null);
         } catch (Throwable ignored) {

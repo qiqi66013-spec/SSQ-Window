@@ -8,6 +8,9 @@ MODDIR=${0%/*}
         i=$((i + 1))
     done
     sleep 3
-    [ -f "$MODDIR/webui.sh" ] && sh "$MODDIR/webui.sh" boot
-[ -f "$MODDIR/webui.sh" ] && sh "$MODDIR/webui.sh" auto-update-daemon &
+    if [ -f "$MODDIR/webui.sh" ]; then
+        sh "$MODDIR/webui.sh" boot
+        sh "$MODDIR/webui.sh" auto-update-daemon &
+        sh "$MODDIR/webui.sh" keepalive-autostart
+    fi
 ) >/dev/null 2>&1 &

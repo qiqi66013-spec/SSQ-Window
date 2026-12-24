@@ -17,6 +17,8 @@ UPDATE_LOCK="$DATA/.update.lock"
 UPDATE_STATUS_FILE="$DATA/update_status"
 UPDATE_RESULT_FILE="$DATA/update_result"
 UPDATE_LAST_CHECK="$DATA/update_last_check"
+KEEP_PID="$DATA/.keepalive.pid"
+STOP_FLAG="$DATA/.stopped"
 REMOTE_REPO="qiqi66013-spec/SSQ-Window"
 
 mkdir -p "$DATA" 2>/dev/null
@@ -66,6 +68,9 @@ grant_perms() {
     appops set "$PKG" RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1
     appops set "$PKG" START_FOREGROUND allow >/dev/null 2>&1
     dumpsys deviceidle whitelist +"$PKG" >/dev/null 2>&1
+    cmd activity set-standby-bucket "$PKG" active >/dev/null 2>&1
+    cmd activity set-inactive --user 0 "$PKG" false >/dev/null 2>&1
+    cmd appops set "$PKG" RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1
     pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
     pm grant "$PKG" android.permission.CAMERA >/dev/null 2>&1
     pm grant "$PKG" android.permission.MANAGE_ACTIVITY_TASKS >/dev/null 2>&1
@@ -105,8 +110,10 @@ cmd_start() {
     ensure_config
     if [ ! -s "$CFG" ]; then echo "no_config"; return 1; fi
     if ! is_installed; then echo "app_missing"; return 2; fi
+    rm -f "$STOP_FLAG"
     grant_perms
     start_app || { echo "start_failed"; return 3; }
+    spawn_keepalive
     sleep 2
     if is_running; then echo "ok"; return 0; fi
     echo "not_running"
@@ -114,6 +121,12 @@ cmd_start() {
 }
 
 cmd_stop() {
+    touch "$STOP_FLAG" 2>/dev/null
+    if [ -f "$KEEP_PID" ]; then
+        _kp=$(cat "$KEEP_PID" 2>/dev/null)
+        [ -n "$_kp" ] && kill "$_kp" 2>/dev/null
+        rm -f "$KEEP_PID"
+    fi
     am force-stop "$PKG" >/dev/null 2>&1
     echo "stopped"
 }
@@ -137,7 +150,9 @@ cmd_apply() {
     if grep -q '"autoUpdate"[[:space:]]*:[[:space:]]*true' "$tmp" 2>/dev/null; then _new_auto=1; fi
     chmod 600 "$tmp" 2>/dev/null
     mv -f "$tmp" "$CFG" 2>/dev/null || { rm -f "$tmp"; echo "write_failed"; return 1; }
+    rm -f "$STOP_FLAG"
     grant_perms
+    spawn_keepalive
     if ! is_installed; then echo "app_missing"; return 2; fi
     if ! start_app; then echo "start_failed"; return 3; fi
     echo "ok"
@@ -163,6 +178,7 @@ cmd_status() {
     if is_running; then echo "running=1"; else echo "running=0"; fi
     if [ -s "$CFG" ]; then echo "config=1"; else echo "config=0"; fi
     if [ -s "$APPS" ]; then echo "apps=1"; else echo "apps=0"; fi
+    if is_keepalive_running; then echo "keepalive=1"; else echo "keepalive=0"; fi
 }
 
 cmd_boot() {
@@ -174,6 +190,7 @@ cmd_boot() {
     if ! is_installed; then exit 0; fi
     grant_perms
     start_app
+    spawn_keepalive
 }
 
 cmd_get_config() {
@@ -412,6 +429,61 @@ cmd_auto_update_daemon() {
     done
 }
 
+keepalive_enabled() {
+    [ -s "$CFG" ] || return 1
+    # 与 Config 默认值一致：缺省开启，只有两个开关都显式为 false 才算关闭
+    grep -q '"keepAlive"[[:space:]]*:[[:space:]]*false' "$CFG" 2>/dev/null || return 0
+    grep -q '"edgeKeepAlive"[[:space:]]*:[[:space:]]*false' "$CFG" 2>/dev/null || return 0
+    return 1
+}
+
+apply_self_keepalive() {
+    appops set "$PKG" RUN_IN_BACKGROUND allow >/dev/null 2>&1
+    appops set "$PKG" RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1
+    cmd activity set-standby-bucket "$PKG" active >/dev/null 2>&1
+    cmd activity set-inactive --user 0 "$PKG" false >/dev/null 2>&1
+    dumpsys deviceidle whitelist +"$PKG" >/dev/null 2>&1
+    cmd activity unfreeze --sticky "$PKG" >/dev/null 2>&1
+}
+
+is_keepalive_running() {
+    [ -f "$KEEP_PID" ] || return 1
+    _kp=$(cat "$KEEP_PID" 2>/dev/null)
+    [ -n "$_kp" ] || return 1
+    kill -0 "$_kp" 2>/dev/null
+}
+
+spawn_keepalive() {
+    [ -f "$STOP_FLAG" ] && return 1
+    keepalive_enabled || return 1
+    if [ -f "$KEEP_PID" ]; then
+        _kp=$(cat "$KEEP_PID" 2>/dev/null)
+        [ -n "$_kp" ] && kill -0 "$_kp" 2>/dev/null && return 0
+    fi
+    if [ -n "$BB" ] && [ -x "$BB" ]; then
+        "$BB" setsid sh "$MODDIR/webui.sh" keepalive-daemon >/dev/null 2>&1 &
+    else
+        ( sh "$MODDIR/webui.sh" keepalive-daemon >/dev/null 2>&1 & )
+    fi
+}
+
+cmd_keepalive_daemon() {
+    echo $$ > "$KEEP_PID" 2>/dev/null
+    while true; do
+        sleep 30
+        if [ -f "$STOP_FLAG" ]; then
+            rm -f "$KEEP_PID"
+            exit 0
+        fi
+        [ -s "$CFG" ] || continue
+        keepalive_enabled || continue
+        if ! is_running; then
+            sh "$MODDIR/webui.sh" start >/dev/null 2>&1
+        fi
+        apply_self_keepalive
+    done
+}
+
 cmd=${1:-}
 case "$cmd" in
     get-config) cmd_get_config ;;
@@ -431,5 +503,7 @@ request-auto-update) cmd_request_auto_update ;;
 get-auto-update) cmd_get_auto_update ;;
 do-auto-update) cmd_do_auto_update ;;
 auto-update-daemon) cmd_auto_update_daemon ;;
+    keepalive-daemon) cmd_keepalive_daemon ;;
+    keepalive-autostart) keepalive_enabled && spawn_keepalive ;;
     *) echo "unknown command"; exit 1 ;;
 esac

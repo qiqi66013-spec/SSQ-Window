@@ -198,7 +198,7 @@ input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:n
   <section class="card">
     <div class="status-row">
       <div>
-        <div class="status-title">SSQ小窗 <span id="verBadge" class="mini">v1.24</span></div>
+        <div class="status-title">SSQ小窗 <span id="verBadge" class="mini">v1.25</span></div>
         <div id="statusMeta" class="status-sub">正在读取状态…</div>
       </div>
       <button id="restartBtn" class="btn green" type="button">重启服务</button>
@@ -218,7 +218,7 @@ input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:n
     <button class="list-row" data-page="update" type="button"><span><b>软件更新</b><em id="updateHint">检查新版本</em></span><i>›</i></button>
     <button class="list-row" id="channelBtn" type="button"><span><b>加入频道</b></span><i>›</i></button>
   </section>
-  <div class="foot">SSQ小窗 v1.24 · 声声柒</div>
+  <div class="foot">SSQ小窗 v1.25 · 声声柒</div>
 </div>
 
 <!-- 热区与手势 -->
@@ -337,9 +337,8 @@ input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:n
     <div class="sl" data-tip="呼出时背景变暗的程度。"><label>呼出透明度</label><input type="range" id="summonOpacity" min="0" max="100" step="1"><b id="summonOpacityV"></b></div>
     <div class="sl" data-tip="字母栏和扇形的整体不透明度。"><label>控件不透明度</label><input type="range" id="hubOpacity" min="20" max="100" step="1"><b id="hubOpacityV"></b></div>
     <div class="sl" data-tip="应用图标底板、文字标签等面板的不透明度。"><label>卡片不透明度</label><input type="range" id="panelOpacity" min="20" max="100" step="1"><b id="panelOpacityV"></b></div>
-    <div class="sl" data-tip="扇形与字母栏应用图标的边框颜色，搭配玻璃磨砂毛边效果。"><label>图标边框色</label><input type="color" id="iconBorderColor"><b></b></div>
+    <div class="sl" data-tip="扇形与字母栏应用图标的边框颜色。"><label>图标边框色</label><input type="color" id="iconBorderColor"><b></b></div>
     <div class="sl" data-tip="面板文字的整体缩放。"><label>字体缩放</label><input type="range" id="fontScale" min="75" max="150" step="5"><b id="fontScaleV"></b></div>
-    <div class="sl" data-tip="拖动跟手与回弹力度。"><label>拖动回弹</label><input type="range" id="dragSpring" min="0" max="100" step="1"><b id="dragSpringV"></b></div>
     <div class="switch-row" data-tip="按下热区时的缩放回弹和波纹。"><div class="switch-title">热区按压回弹与波纹</div><label class="switch"><input id="hotPressAnim" type="checkbox"><span class="slider"></span></label></div>
     <div class="sec">设置页主题</div>
     <div class="switch-row" data-tip="打开后设置页自动跟随系统的浅色 / 深色模式，关闭后使用下方自定义颜色。"><div class="switch-title">跟随系统主题</div><label class="switch"><input id="themeFollow" type="checkbox"><span class="slider"></span></label></div>
@@ -358,6 +357,8 @@ input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:n
     <div class="sec">系统小窗</div>
     <div class="switch-row" data-tip="开机后自动启动小窗服务。"><div class="switch-title">开机自启</div><label class="switch"><input id="autoStart" type="checkbox"><span class="slider"></span></label></div>
     <div class="switch-row" data-tip="后台自动检查并安装新版本。"><div class="switch-title">自动更新</div><label class="switch"><input id="autoUpdate" type="checkbox"><span class="slider"></span></label></div>
+    <div class="switch-row" data-tip="小窗应用切到后台时保持其进程活跃，避免被系统冻结或清理。"><div class="switch-title">后台保活</div><label class="switch"><input id="keepAlive" type="checkbox"><span class="slider"></span></label></div>
+    <div class="switch-row" data-tip="小窗贴到屏幕边缘时加强保活，保持小窗进程不被系统回收。"><div class="switch-title">小窗贴边保活</div><label class="switch"><input id="edgeKeepAlive" type="checkbox"><span class="slider"></span></label></div>
     <div class="sec">维护</div>
     <div class="row wrap" style="gap:8px">
       <button class="btn small ghost" id="refreshApps2" type="button">刷新应用列表</button>
@@ -371,7 +372,7 @@ input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:n
 <div id="page-update" class="modal hidden">
   <div class="modal-card">
     <div class="modal-head"><h2>软件更新</h2><button class="modal-x" data-close type="button">×</button></div>
-    <div class="status-sub" id="updateCurrent" style="margin:2px 2px 10px">当前版本 v1.24</div>
+    <div class="status-sub" id="updateCurrent" style="margin:2px 2px 10px">当前版本 v1.25</div>
     <div class="row wrap">
       <button class="btn small green" id="checkUpdateBtn" type="button">检查更新</button>
       <button class="btn small green hidden" id="doUpdateBtn" type="button">立即更新</button>
@@ -571,8 +572,8 @@ function defaultState() {
     letterX: 6, letterY: 10, letterW: 56, letterH: 78, letterSize: 24, letterSpacing: 4, letterWeight: 800, letterPopMs: 600, letterArcScale: 1,
     letterFont: 'sans-serif', letterBgColor: '#1A1E28', letterBgAlpha: 0, letterBgImage: '',
     letterColor: '#FFFFFF', letterAutoContrast: false, fanRadius: 180, summonBlur: 22, summonOpacity: 62,
-    hubOpacity: 100, panelOpacity: 96, iconBorderColor: '#FFFFFF', fontScale: 1, dragSpring: 65, hotPressAnim: true,
-    autoStart: true, autoUpdate: false, pullEnabled: true, pullSpeed: 2, letterUp: null, letterDown: null,
+    hubOpacity: 100, panelOpacity: 96, iconBorderColor: '#FFFFFF', fontScale: 1, hotPressAnim: true,
+    autoStart: true, autoUpdate: false, keepAlive: true, edgeKeepAlive: true, pullEnabled: true, pullSpeed: 2, letterUp: null, letterDown: null,
     pullPath1: '', pullPath2: '',
     zones: [defaultZone('zone_left', '热区1', 0.052, 0.90, 'arc_left'), defaultZone('zone_right', '热区2', 0.948, 0.90, 'arc_right')],
     shapes: [],
@@ -680,8 +681,8 @@ function parseCfg(o) {
   o = o || {};
   var c = defaultState();
   function take(key) { return o[key] !== undefined && o[key] !== null; }
-  ['activation', 'hapticStrength', 'animScale', 'winMarginX', 'winMarginY', 'letterX', 'letterY', 'letterW', 'letterH', 'letterPopMs', 'letterArcScale', 'letterSize', 'letterSpacing', 'letterWeight', 'fanRadius', 'summonBlur', 'summonOpacity', 'hubOpacity', 'panelOpacity', 'fontScale', 'dragSpring', 'letterBgAlpha'].forEach(function (k) { if (take(k)) c[k] = num(o[k], c[k]); });
-  ['hotHidden', 'haptic', 'gameBlock', 'tripleTap', 'letterAutoContrast', 'hotPressAnim', 'autoStart', 'autoUpdate'].forEach(function (k) { if (take(k)) c[k] = !!o[k]; });
+  ['activation', 'hapticStrength', 'animScale', 'winMarginX', 'winMarginY', 'letterX', 'letterY', 'letterW', 'letterH', 'letterPopMs', 'letterArcScale', 'letterSize', 'letterSpacing', 'letterWeight', 'fanRadius', 'summonBlur', 'summonOpacity', 'hubOpacity', 'panelOpacity', 'fontScale', 'letterBgAlpha'].forEach(function (k) { if (take(k)) c[k] = num(o[k], c[k]); });
+  ['hotHidden', 'haptic', 'gameBlock', 'tripleTap', 'letterAutoContrast', 'hotPressAnim', 'autoStart', 'autoUpdate', 'keepAlive', 'edgeKeepAlive'].forEach(function (k) { if (take(k)) c[k] = !!o[k]; });
   if (take('pullEnabled')) c.pullEnabled = !!o.pullEnabled;
   c.pullSpeed = clamp(num(o.pullSpeed, c.pullSpeed), 0.1, 3);
   if (typeof o.pullPath1 === 'string' && o.pullPath1.length <= 24000) c.pullPath1 = o.pullPath1;
@@ -742,7 +743,7 @@ function readState() {
     letterDown: state.letterDown,
     fanRadius: state.fanRadius, summonBlur: state.summonBlur, summonOpacity: state.summonOpacity,
     hubOpacity: state.hubOpacity, panelOpacity: state.panelOpacity, iconBorderColor: state.iconBorderColor, fontScale: state.fontScale,
-    dragSpring: state.dragSpring, hotPressAnim: state.hotPressAnim, autoStart: state.autoStart, autoUpdate: state.autoUpdate,
+    hotPressAnim: state.hotPressAnim, autoStart: state.autoStart, autoUpdate: state.autoUpdate, keepAlive: state.keepAlive !== false, edgeKeepAlive: state.edgeKeepAlive !== false,
     pullEnabled: state.pullEnabled !== false, pullSpeed: clamp(num(state.pullSpeed, 2), 0.1, 3),
     pullPath1: state.pullPath1 || '', pullPath2: state.pullPath2 || '',
     shapes: state.shapes, hotZones: state.zones,
@@ -1741,10 +1742,11 @@ function syncAll() {
   $('panelOpacity').value = state.panelOpacity; $('panelOpacityV').textContent = Math.round(state.panelOpacity) + '%';
   $('iconBorderColor').value = hex6(state.iconBorderColor, '#ffffff').toLowerCase();
   $('fontScale').value = Math.round(state.fontScale * 100); $('fontScaleV').textContent = state.fontScale.toFixed(2) + 'x';
-  $('dragSpring').value = state.dragSpring; $('dragSpringV').textContent = Math.round(state.dragSpring) + '%';
   $('hotPressAnim').checked = state.hotPressAnim !== false;
   $('autoStart').checked = state.autoStart !== false;
   $('autoUpdate').checked = !!state.autoUpdate;
+  $('keepAlive').checked = state.keepAlive !== false;
+  $('edgeKeepAlive').checked = state.edgeKeepAlive !== false;
   syncPullControls();
   $('connBadge').textContent = '已连接'; $('connBadge').className = 'badge ok';
   ui.selectedZone = clamp(ui.selectedZone, 0, Math.max(0, state.zones.length - 1));
@@ -1854,7 +1856,7 @@ async function refreshStatus() {
     var s = parseStatus(r.out);
     var running = s.running === '1';
     var appsCount = s.apps === '1' ? apps.length : 0;
-    $('statusMeta').textContent = (running ? '运行中' : '未运行') + ' · 已安装应用 ' + appsCount + ' · ' + state.zones.length + ' 个热区';
+    $('statusMeta').textContent = (running ? '运行中' : '未运行') + (s.keepalive === '1' ? ' · 保活守护中' : '') + ' · 已安装应用 ' + appsCount + ' · ' + state.zones.length + ' 个热区';
     if (running) badge('已连接', 'ok');
   } catch (e) {
     $('statusMeta').textContent = '状态读取失败';
@@ -2842,7 +2844,6 @@ function bindAppearanceControls() {
   bindRange('hubOpacity', 'hubOpacity', 'hubOpacityV', function (v) { return v + '%'; });
   bindRange('panelOpacity', 'panelOpacity', 'panelOpacityV', function (v) { return v + '%'; });
   bindRange('fontScale', 'fontScale', 'fontScaleV', function (v) { return v.toFixed(2) + 'x'; }, 100);
-  bindRange('dragSpring', 'dragSpring', 'dragSpringV', function (v) { return v + '%'; });
   $('hotPressAnim').addEventListener('change', function () { state.hotPressAnim = this.checked; scheduleApply(); });
   $('iconBorderColor').addEventListener('input', function () { state.iconBorderColor = this.value.toUpperCase(); });
   $('iconBorderColor').addEventListener('change', function () { state.iconBorderColor = this.value.toUpperCase(); scheduleApply(); });
@@ -2871,6 +2872,8 @@ function bindWindowControls() {
   }
   $('autoStart').addEventListener('change', function () { state.autoStart = this.checked; scheduleApply(); });
   $('autoUpdate').addEventListener('change', function () { state.autoUpdate = this.checked; scheduleApply(); });
+  $('keepAlive').addEventListener('change', function () { state.keepAlive = this.checked; scheduleApply(); });
+  $('edgeKeepAlive').addEventListener('change', function () { state.edgeKeepAlive = this.checked; scheduleApply(); });
   $('refreshApps2').addEventListener('click', async function () {
     setMsg('正在刷新应用列表…', 'info');
     try { await shell('refresh-apps'); await loadApps(); await loadIcons(); renderPresets(); setMsg('应用列表已刷新', 'ok'); }
